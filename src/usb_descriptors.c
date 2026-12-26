@@ -69,9 +69,9 @@ static char serial_str[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
 static char const *string_desc_arr[] = {
     (const char[]){0x09, 0x04},     // 0: English (0x0409)
     "DIY Audio",                    // 1: Manufacturer
-    "RP2040 INMP441 USB Mic",       // 2: Product
+    "Memic",                        // 2: Product
     serial_str,                     // 3: Serial (unique flash ID)
-    "INMP441 Mono Mic",             // 4: Audio Interface
+    "Memic",                        // 4: Audio Interface
 };
 
 static uint16_t _desc_str[32];
