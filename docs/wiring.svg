@@ -1,17 +1,17 @@
-<svg viewBox="0 0 920 430" width="920" height="430" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+<svg viewBox="0 -14 920 444" width="920" height="444" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
   <!-- Light card backdrop so diagram stays crisp in both GitHub light & dark mode -->
-  <rect x="0" y="0" width="920" height="430" rx="14" fill="#ffffff" stroke="#d8dee4" stroke-width="2"/>
+  <rect x="0" y="-14" width="920" height="444" rx="14" fill="#ffffff" stroke="#d8dee4" stroke-width="2"/>
 
   <!-- Section headers -->
-  <text x="230" y="20" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">RP2040 Pico mini (Type-C 朝上 · 正面)</text>
-  <text x="720" y="20" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">INMP441 圆形麦克风 (无针面朝上)</text>
+  <text x="230" y="4" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">RP2040 Pico mini (Type-C 朝上 · 正面)</text>
+  <text x="720" y="4" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">INMP441 圆形麦克风 (无针面朝上)</text>
 
   <!-- ===== WIRES (drawn behind pins for clean layering) ===== -->
   <g fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
     <!-- 1. GND: Left#2 -> Top-Left GND -->
-    <path stroke="#24292f" d="M127,118 L52,118 L52,29 L668,29 L668,148"/>
+    <path stroke="#24292f" d="M127,118 L52,118 L52,14 L668,14 L668,148"/>
     <!-- 2. VDD -> 3V3: Left#3 -> Top-Mid VDD -->
-    <path stroke="#cf222e" d="M127,150 L72,150 L72,39 L720,39 L720,148"/>
+    <path stroke="#cf222e" d="M127,150 L72,150 L72,24 L720,24 L720,148"/>
     <!-- 3. SD -> GP4: Right#5 -> Top-Right SD -->
     <path stroke="#0969da" d="M333,214 L495,214 L495,82 L772,82 L772,148"/>
     <!-- 4. L/R -> GP2: Right#3 -> Bottom-Left L/R -->
@@ -24,9 +24,9 @@
 
   <!-- ===== LEFT BOARD: Pico mini ===== -->
   <rect x="135" y="66" width="190" height="292" rx="14" fill="#1e7d45" stroke="#155d33" stroke-width="3"/>
-  <!-- Minimal USB-C shell (narrower & taller proportion: 74x84) -->
-  <rect x="193" y="46" width="74" height="84" rx="6" fill="#d0d7de" stroke="#57606a" stroke-width="2"/>
-  <text x="230" y="92" text-anchor="middle" font-size="11" font-weight="700" fill="#24292f">USB-C</text>
+  <!-- Minimal USB-C shell (74x84, protruding 32px past top PCB edge) -->
+  <rect x="193" y="34" width="74" height="84" rx="6" fill="#d0d7de" stroke="#57606a" stroke-width="2"/>
+  <text x="230" y="79" text-anchor="middle" font-size="11" font-weight="700" fill="#24292f">USB-C</text>
 
   <!-- RP2040 chip -->
   <g transform="translate(230 205) rotate(45)">
