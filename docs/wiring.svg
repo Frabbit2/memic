@@ -39,14 +39,14 @@
   <rect x="260" y="128" width="16" height="16" rx="3" fill="#e6edf3" stroke="#8b949e" stroke-width="1.5"/>
   <text x="268" y="154" text-anchor="middle" font-size="7.5" fill="#d0f0dc">GP16 熄灭</text>
 
-  <!-- BOOT & RESET buttons (Type-C UP: Left=BOOT, Right=RESET) -->
-  <rect x="162" y="294" width="32" height="24" rx="5" fill="#d0d7de" stroke="#57606a" stroke-width="1.5"/>
-  <circle cx="178" cy="306" r="6" fill="#57606a"/>
-  <text x="178" y="331" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">BOOT</text>
+  <!-- BOOT & RESET buttons (shifted inward clear of GP15/GP7 labels) -->
+  <rect x="180" y="294" width="32" height="24" rx="5" fill="#d0d7de" stroke="#57606a" stroke-width="1.5"/>
+  <circle cx="196" cy="306" r="6" fill="#57606a"/>
+  <text x="196" y="331" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">BOOT</text>
 
-  <rect x="266" y="294" width="32" height="24" rx="5" fill="#d0d7de" stroke="#57606a" stroke-width="1.5"/>
-  <circle cx="282" cy="306" r="6" fill="#57606a"/>
-  <text x="282" y="331" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">RESET</text>
+  <rect x="248" y="294" width="32" height="24" rx="5" fill="#d0d7de" stroke="#57606a" stroke-width="1.5"/>
+  <circle cx="264" cy="306" r="6" fill="#57606a"/>
+  <text x="264" y="331" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">RESET</text>
 
   <!-- Left Header Pins (labels inside PCB so wires never cover text) -->
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">
