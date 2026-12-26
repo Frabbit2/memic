@@ -1,6 +1,6 @@
-# rp2040-inmp441-usb-mic
+# Memic
 
-为 **Vibe Coding** 打造的平价 **MEMS 数字 USB 麦克风**，约 **20 元**、零焊接搞定。  
+台式机语音输入用的平价 **MEMS 硅麦**，约 **20 元**、零焊接搞定。  
 **RP2040 Pico mini（`2MB Flash`）+ INMP441（MEMS）** · 免驱单声道 · `48 kHz / 24 位` · 原始直出（`0 dB` · 无滤波 · 无降噪 · 无灯）。
 
 ---
@@ -32,7 +32,7 @@
 
 1. 从 [Releases](../../releases) 下载 `rp2040_inmp441_mic.uf2`。
 2. 保持 USB 连接，**按住 `BOOT` → 短按 `RESET` → 松开 `BOOT`**（无复位键的开发板按住 `BOOT` 再插 USB）。
-3. 拖入 `RPI-RP2` 磁盘，自动重启并识别为 **`RP2040 INMP441 USB Mic`**。
+3. 拖入 `RPI-RP2` 磁盘，自动重启并识别为 **`Memic`**。
 
 ## 规格
 
