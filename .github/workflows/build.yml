@@ -1,4 +1,4 @@
-name: Build RP2040 INMP441 USB Mic UF2
+name: Build Memic UF2
 
 on:
   push:
@@ -8,6 +8,9 @@ on:
       - 'LICENSE'
       - 'docs/**'
   workflow_dispatch:
+
+env:
+  VERSION: v0.1.0
 
 jobs:
   build:
@@ -38,9 +41,10 @@ jobs:
           cd build
           cmake .. -DPICO_BOARD=waveshare_rp2040_zero
           make -j$(nproc)
+          cp memic.uf2 "memic-${VERSION}.uf2"
 
       - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rp2040_inmp441_mic_uf2
-          path: build/rp2040_inmp441_mic.uf2
+          name: memic-uf2
+          path: build/memic-${{ env.VERSION }}.uf2
