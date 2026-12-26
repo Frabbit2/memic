@@ -49,4 +49,4 @@
 
 ## 开源协议
 
-Copyright © 2026 Frabbit2 · 基于 [**CC BY-NC 4.0**](LICENSE) 协议发布（须署名，禁止商用）。
+Copyright © 2026 Frabbit2 · [CC BY-NC 4.0](LICENSE)
