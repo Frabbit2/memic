@@ -22,11 +22,11 @@
 #define SAMPLE_RATE     CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE
 
 //--------------------------------------------------------------------+
-// Audio state (default 0 dB bit-exact raw PCM; host slider -24..+24 dB)
+// Audio state (default 0 dB bit-exact raw PCM; host slider -8..+32 dB)
 // UAC2 volume unit is 1/256 dB (signed 16-bit integer).
 //--------------------------------------------------------------------+
-#define VOL_MIN_DB_Q8   (-24 * 256)
-#define VOL_MAX_DB_Q8   ( 24 * 256)
+#define VOL_MIN_DB_Q8   (-8 * 256)
+#define VOL_MAX_DB_Q8   (32 * 256)
 #define VOL_RES_DB_Q8   (128)           // 0.5 dB step
 #define GAIN_Q12_UNITY  (4096)          // 1.0x in Q12 fixed-point
 
