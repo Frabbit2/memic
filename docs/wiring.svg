@@ -1,0 +1,145 @@
+<svg viewBox="0 0 920 430" width="920" height="430" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+  <!-- Light card backdrop so diagram stays crisp in both GitHub light & dark mode -->
+  <rect x="0" y="0" width="920" height="430" rx="14" fill="#ffffff" stroke="#d8dee4" stroke-width="2"/>
+
+  <!-- Section headers -->
+  <text x="230" y="32" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">RP2040 Pico mini (Type-C 朝上 · 正面)</text>
+  <text x="720" y="32" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">INMP441 圆形麦克风 (无针面朝上)</text>
+
+  <!-- ===== WIRES (drawn behind pins for clean layering) ===== -->
+  <g fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 1. GND: Left#2 -> Top-Left GND -->
+    <path stroke="#24292f" d="M127,118 L52,118 L52,48 L668,48 L668,148"/>
+    <!-- 2. VDD -> 3V3: Left#3 -> Top-Mid VDD -->
+    <path stroke="#cf222e" d="M127,150 L72,150 L72,62 L720,62 L720,148"/>
+    <!-- 3. SD -> GP4: Right#5 -> Top-Right SD -->
+    <path stroke="#0969da" d="M333,214 L495,214 L495,82 L772,82 L772,148"/>
+    <!-- 4. L/R -> GP2: Right#3 -> Bottom-Left L/R -->
+    <path stroke="#6e7781" d="M333,150 L440,150 L440,286 L658,286"/>
+    <!-- 5. SCK -> GP5: Right#6 -> Bottom-Right SCK -->
+    <path stroke="#1a7f37" d="M333,246 L465,246 L465,376 L772,376 L772,296"/>
+    <!-- 6. WS -> GP6: Right#7 -> Bottom-Mid WS -->
+    <path stroke="#bf8700" d="M333,278 L420,278 L420,398 L720,398 L720,296"/>
+  </g>
+
+  <!-- ===== LEFT BOARD: Pico mini ===== -->
+  <rect x="135" y="66" width="190" height="292" rx="14" fill="#1e7d45" stroke="#155d33" stroke-width="3"/>
+  <!-- Type-C port -->
+  <rect x="190" y="54" width="80" height="54" rx="8" fill="#c9d1d9" stroke="#8b949e" stroke-width="2"/>
+  <text x="230" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="#24292f">Type-C</text>
+
+  <!-- RP2040 chip -->
+  <g transform="translate(230 205) rotate(45)">
+    <rect x="-38" y="-38" width="76" height="76" rx="4" fill="#22272e" stroke="#444c56" stroke-width="2"/>
+    <text x="0" y="-2" text-anchor="middle" font-size="11" fill="#adbac7" font-weight="700" transform="rotate(-45)">RP2040</text>
+    <text x="0" y="13" text-anchor="middle" font-size="9" fill="#768390" transform="rotate(-45)">2MB Flash</text>
+  </g>
+
+  <!-- WS2812 RGB (RIGHT side near GP3/GP4, unused / off) -->
+  <rect x="279" y="128" width="18" height="18" rx="3" fill="#e6edf3" stroke="#8b949e" stroke-width="1.5"/>
+  <text x="288" y="159" text-anchor="middle" font-size="9" fill="#d0f0dc">GP16</text>
+  <text x="288" y="170" text-anchor="middle" font-size="8" fill="#b7e4c7">(熄灭)</text>
+
+  <!-- BOOT & RESET buttons (Type-C UP: Left=BOOT, Right=RESET) -->
+  <rect x="162" y="294" width="32" height="24" rx="5" fill="#d0d7de" stroke="#57606a" stroke-width="1.5"/>
+  <circle cx="178" cy="306" r="6" fill="#57606a"/>
+  <text x="178" y="331" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">BOOT</text>
+
+  <rect x="266" y="294" width="32" height="24" rx="5" fill="#d0d7de" stroke="#57606a" stroke-width="1.5"/>
+  <circle cx="282" cy="306" r="6" fill="#57606a"/>
+  <text x="282" y="331" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">RESET</text>
+
+  <!-- Left Header Pins -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">
+    <circle cx="135" cy="86" r="8" fill="#ffd8d3" stroke="#cf222e" stroke-width="2"/>
+    <text x="120" y="90" text-anchor="end" fill="#cf222e">5V (勿接!)</text>
+    <circle cx="135" cy="118" r="8" fill="#24292f" stroke="#000" stroke-width="2"/>
+    <text x="120" y="122" text-anchor="end" fill="#1f2328">GND</text>
+    <circle cx="135" cy="150" r="8" fill="#cf222e" stroke="#82071e" stroke-width="2"/>
+    <text x="120" y="154" text-anchor="end" fill="#cf222e">3V3</text>
+    <circle cx="135" cy="182" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="120" y="186" text-anchor="end" fill="#8b949e">GP29</text>
+    <circle cx="135" cy="214" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="120" y="218" text-anchor="end" fill="#8b949e">GP28</text>
+    <circle cx="135" cy="246" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="120" y="250" text-anchor="end" fill="#8b949e">GP27</text>
+    <circle cx="135" cy="278" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="120" y="282" text-anchor="end" fill="#8b949e">GP26</text>
+    <circle cx="135" cy="310" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="120" y="314" text-anchor="end" fill="#8b949e">GP15</text>
+    <circle cx="135" cy="342" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="120" y="346" text-anchor="end" fill="#8b949e">GP14</text>
+  </g>
+
+  <!-- Right Header Pins -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">
+    <circle cx="325" cy="86" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="340" y="90" text-anchor="start" fill="#8b949e">GP0</text>
+    <circle cx="325" cy="118" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="340" y="122" text-anchor="start" fill="#8b949e">GP1</text>
+    <circle cx="325" cy="150" r="8" fill="#6e7781" stroke="#32383f" stroke-width="2"/>
+    <text x="340" y="154" text-anchor="start" fill="#424a53">GP2</text>
+    <circle cx="325" cy="182" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="340" y="186" text-anchor="start" fill="#8b949e">GP3</text>
+    <circle cx="325" cy="214" r="8" fill="#0969da" stroke="#0349b4" stroke-width="2"/>
+    <text x="340" y="218" text-anchor="start" fill="#0969da">GP4</text>
+    <circle cx="325" cy="246" r="8" fill="#1a7f37" stroke="#116329" stroke-width="2"/>
+    <text x="340" y="250" text-anchor="start" fill="#1a7f37">GP5</text>
+    <circle cx="325" cy="278" r="8" fill="#bf8700" stroke="#7d4e00" stroke-width="2"/>
+    <text x="340" y="282" text-anchor="start" fill="#9a6700">GP6</text>
+    <circle cx="325" cy="310" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="340" y="314" text-anchor="start" fill="#8b949e">GP7</text>
+    <circle cx="325" cy="342" r="6" fill="#d4a72c" stroke="#7d5f00" stroke-width="1.5"/>
+    <text x="340" y="346" text-anchor="start" fill="#8b949e">GP8</text>
+  </g>
+
+  <!-- Bottom pins GP13..GP9 -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#8b949e">
+    <circle cx="170" cy="358" r="4" fill="#d4a72c"/>
+    <text x="170" y="373" text-anchor="middle">13</text>
+    <circle cx="200" cy="358" r="4" fill="#d4a72c"/>
+    <text x="200" y="373" text-anchor="middle">12</text>
+    <circle cx="230" cy="358" r="4" fill="#d4a72c"/>
+    <text x="230" y="373" text-anchor="middle">11</text>
+    <circle cx="260" cy="358" r="4" fill="#d4a72c"/>
+    <text x="260" y="373" text-anchor="middle">10</text>
+    <circle cx="290" cy="358" r="4" fill="#d4a72c"/>
+    <text x="290" y="373" text-anchor="middle">9</text>
+    <text x="230" y="390" text-anchor="middle">底边 GP13 ~ GP9（空置不用）</text>
+  </g>
+
+  <!-- ===== RIGHT BOARD: INMP441 ===== -->
+  <circle cx="720" cy="222" r="106" fill="#181b1f" stroke="#30363d" stroke-width="3"/>
+  <path d="M640 165 A98 98 0 0 1 800 165" fill="none" stroke="#c8b074" stroke-width="11" stroke-linecap="round"/>
+  <path d="M640 279 A98 98 0 0 0 800 279" fill="none" stroke="#c8b074" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="720" cy="222" r="15" fill="#0d1117" stroke="#c8b074" stroke-width="5"/>
+  <circle cx="720" cy="222" r="6" fill="#000"/>
+  <text x="720" y="254" text-anchor="middle" font-size="10" fill="#ffffff">拾音孔（朝上）</text>
+  <g transform="translate(762 214)">
+    <rect x="0" y="0" width="22" height="12" rx="6" fill="#f0f6fc"/>
+    <path d="M25 -2 L25 14" stroke="#f0f6fc" stroke-width="2.5"/>
+    <path d="M25 6 L31 6" stroke="#f0f6fc" stroke-width="2.5"/>
+  </g>
+
+  <!-- Top row (upside-down on real PCB: GND | VDD | SD) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">
+    <circle cx="668" cy="158" r="10" fill="#24292f" stroke="#d0d7de" stroke-width="2.5"/>
+    <text x="668" y="185" text-anchor="middle" fill="#ffffff">GND</text>
+    <circle cx="720" cy="158" r="10" fill="#cf222e" stroke="#ffd8d3" stroke-width="2.5"/>
+    <text x="720" y="185" text-anchor="middle" fill="#ffaba8">VDD</text>
+    <circle cx="772" cy="158" r="10" fill="#0969da" stroke="#b6e3ff" stroke-width="2.5"/>
+    <text x="772" y="185" text-anchor="middle" fill="#79c0ff">SD</text>
+    <text x="720" y="110" text-anchor="middle" font-size="11" fill="#656d76">上排（实物上这三个字是倒印的）</text>
+  </g>
+
+  <!-- Bottom row (right-side-up on real PCB: L/R | WS | SCK) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">
+    <circle cx="668" cy="286" r="10" fill="#6e7781" stroke="#e6edf3" stroke-width="2.5"/>
+    <text x="668" y="269" text-anchor="middle" fill="#d0d7de">L/R</text>
+    <circle cx="720" cy="286" r="10" fill="#bf8700" stroke="#fff8c5" stroke-width="2.5"/>
+    <text x="720" y="269" text-anchor="middle" fill="#f2cc60">WS</text>
+    <circle cx="772" cy="286" r="10" fill="#1a7f37" stroke="#aff5b4" stroke-width="2.5"/>
+    <text x="772" y="269" text-anchor="middle" fill="#7ee787">SCK</text>
+    <text x="720" y="348" text-anchor="middle" font-size="11" fill="#656d76">下排（实物上这三个字是正印的）</text>
+  </g>
+</svg>
