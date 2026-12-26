@@ -1,87 +1,45 @@
-# RP2040 Pico mini + INMP441 零焊接 USB 麦克风
+# rp2040-inmp441-usb-mic
 
-一个尽量克制、插上就能用的 DIY 数字 USB 麦克风方案：**不需要电烙铁，不需要装 IDE**，用 6 根母对母杜邦线把两块十几块钱的小板子连起来，拖入一个 43 KB 的 `.uf2` 固件，电脑就会直接把它识别成免驱单声道麦克风。
-
-> 初衷很简单：网上的现成 `.uf2` 大多把引脚写死在 `GP18/19/20`（在 `Pico mini` / `RP2040-Zero` 上位于背面贴片焊盘，没法免焊接插线），而且顺手去掉了多余的灯效、增益和滤波，只保留最核心、最干净的声音采集链路。
+Zero-solder USB microphone firmware for **RP2040 Pico mini (`2MB Flash`) + INMP441**.  
+UAC2 · Mono · `48 kHz / 24-bit` · Raw PCM (0 dB, no DSP, no LED).
 
 ---
 
-## 硬件清单（零焊接）
+## 准备
 
-| 配件 | 规格说明 | 备注 |
+- **RP2040 Pico mini**（已焊排针，Type-C，`2MB QSPI Flash`，同 `waveshare_rp2040_zero` 引脚）
+- **INMP441**（已焊排针，24-bit I²S MEMS）
+- **2.54 mm 母对母杜邦线 × 6**
+
+## 接线
+
+![Wiring Diagram](docs/wiring.svg)
+
+| INMP441（无针面朝上） | Pico mini（Type-C 朝上） | 说明 |
 | :--- | :--- | :--- |
-| **RP2040 Pico mini** | 已焊排针款，Type-C，`2MB QSPI Flash` | 引脚布局与 `waveshare_rp2040_zero` 一致，自带 `BOOT` / `RESET` 按键 |
-| **INMP441** | 圆形 I²S 数字麦克风模块（已焊排针款） | 24-bit，61 dBA SNR，60 Hz – 15 kHz，工作电压 `1.8V – 3.3V` |
-| **母对母杜邦线** | `2.54 mm`，10 cm，撕下 **6 根** | 一对一插拔，不用并线或焊接 |
+| 上排左 `GND` | 左 #2 `GND` | Ground |
+| 上排中 `VDD` | 左 #3 **`3V3`** | **禁止接 `5V`** |
+| 上排右 `SD` | 右 #5 `GP4` | I²S Data |
+| 下排左 `L/R` | 右 #3 `GP2` | 固件拉低为 `0 V`（左声道，省去 `GND` 并线） |
+| 下排右 `SCK` | 右 #6 `GP5` | I²S BCLK |
+| 下排中 `WS` | 右 #7 `GP6` | I²S LRCLK（`SCK + 1`） |
 
----
+> `INMP441` 为底部进音，无排针面正中金圈小孔为拾音孔。
 
-## 接线图
+## 烧录
 
-![RP2040 Pico mini 与 INMP441 零焊接接线图](docs/wiring.svg)
+1. 从 [Releases](../../releases) 下载 `rp2040_inmp441_mic.uf2`。
+2. 保持 USB 连接，**按住 `BOOT` → 短按 `RESET` → 松开 `BOOT`**（无 `RESET` 板则按住 `BOOT` 再插 USB）。
+3. 拖入 `RPI-RP2` 盘，自动重启枚举为 **`RP2040 INMP441 USB Mic`**。
 
-| 线序 | INMP441（无针面朝上） | Pico mini（Type-C 朝上） | 说明 |
-| :---: | :--- | :--- | :--- |
-| 1 | 上排左 **`GND`** | 左侧第 2 针 **`GND`** | 公共负极 |
-| 2 | 上排中 **`VDD`** | 左侧第 3 针 **`3V3`** | **电源正极，严禁插到第 1 针 `5V`** |
-| 3 | 上排右 **`SD`** | 右侧第 5 针 **`GP4`** | I²S 音频数据 |
-| 4 | 下排左 **`L/R`** | 右侧第 3 针 **`GP2`** | 固件内输出 `0 V` 锁死左声道 |
-| 5 | 下排右 **`SCK`** | 右侧第 6 针 **`GP5`** | I²S 位时钟（BCLK） |
-| 6 | 下排中 **`WS`** | 右侧第 7 针 **`GP6`** | I²S 字选择时钟（LRCLK = `SCK + 1`） |
+## 规格
 
-**为什么 `L/R` 接 `GP2` 而不是 `GND`？**
-因为 `Pico mini` 外圈排针只有 **1 个** `GND`，已经给麦克风负极用了。与其剪线/焊接一分二，不如把微安级电流的 `L/R` 选通脚插到空闲的 `GP2`，上电后程序直接拉低到 `0 V`，效果完全等价。
+- **USB**：UAC2，免驱（Windows 10/11、macOS、Linux）
+- **Audio**：1ch Mono，`48 kHz / 24-bit`（32-bit slot MSB-aligned）
+- **Signal**：原始 PCM 直传，0 dB，无滤波 / 无降噪 / 无 AGC
+- **LED**：`GP16` WS2812 保持熄灭
+- **Stack**：Pico SDK `2.1.1` + TinyUSB + custom PIO I²S (`src/i2s_in.pio`)
 
-**安装朝向提醒**：`INMP441` 是底部进音结构，**没有排针那一面正中央带金色小圆圈的小孔才是拾音孔**，装外壳时让无针面朝上对着声波槽。
+## 编译
 
----
-
-## 固件规格
-
-- **协议**：USB Audio Class 2.0（Windows 10/11、macOS、Linux 免驱即插即用）
-- **格式**：单声道（Mono）、**`48 kHz / 24-bit`**（32-bit 容器 MSB 对齐）
-- **处理**：`0 dB` 原始 PCM 直出——无增益、无软件滤波、无降噪（方便按需在电脑端用 OBS / Equalizer APO + RNNoise 处理）
-- **指示灯**：板载 `GP16` WS2812 RGB 保持熄灭
-- **实现**：官方 `Raspberry Pi Pico SDK v2.1.1` + `TinyUSB` + 自写 Philips I²S `PIO` 接收程序（`src/i2s_in.pio`）
-
----
-
-## 下载与烧录
-
-直接到 **[Releases](../../releases)** 页面下载最新的 `rp2040_inmp441_mic.uf2`（约 43 KB）。
-
-**方法一：插着线用 `RESET`（推荐，不用拔插 USB）**
-1. 保持 USB 线连着电脑。
-2. **按住 `BOOT` 不松手** → **按一下 `RESET` 再松开 `RESET`** → 最后松开 `BOOT`。
-3. 电脑弹出 **`RPI-RP2`** 盘后，把 `rp2040_inmp441_mic.uf2` 拖进去。
-4. 开发板会自动重启（`RESET` 只是重启，不会清空固件），系统录音设备里出现 **`RP2040 INMP441 USB Mic`** 即完成。
-
-**方法二：通用拔插法**
-先断开 USB → 按住 `BOOT` 再插上电脑 → 弹出 `RPI-RP2` 盘后松开 `BOOT` → 拖入 `.uf2`。
-
----
-
-## 自己修改与云端编译
-
-仓库内置了 GitHub Actions 工作流（`.github/workflows/build.yml`，固定在 `ubuntu-24.04` + `pico-sdk 2.1.1`）：
-- Fork 本仓库后，修改 `src/main.c`（引脚 / 增益 / 滤波）或 `src/tusb_config.h`（采样率 / 位深）推送到 `main`，Actions 会自动编译并生成新的 `rp2040_inmp441_mic.uf2` Artifact。
-- 如果你想用标准大号 Raspberry Pi Pico，只需把 `CMakeLists.txt` 里的 `PICO_BOARD` 改为 `pico`，并按需要调整 `src/main.c` 里的引脚编号。
-
----
-
-## 常见问题
-
-- **为什么选单声道（Mono）而不是立体声？**
-  只有一个麦克风时，选单声道能让声音自动居中、左右耳机音量一致；如果误选立体声，只有左耳会出声。
-- **没有声音怎么办？**
-  1. 确认 `VDD` 接的是 `3V3`（不是 `5V`）；
-  2. 确认 6 根线对照的是麦克风板上的真实丝印（不同批次板子排布可能略有差异）；
-  3. 确认 `L/R` 确实插在 `GP2` 上没松动（固件启动后只读取左声道）。
-- **想加 AI 降噪或调音量？**
-  推荐直接在电脑端用 **OBS（内置 RNNoise）** 或 **Equalizer APO + RNNoise**，效果比在 RP2040 上硬算好得多。
-
----
-
-## 致谢与说明
-
-思路灵感来自 `hyx0329/pico-usb-microphone-bin`（极简单声道原始 PCM USB 麦克风），本项目基于官方 `Raspberry Pi Pico SDK` 与 `TinyUSB` 独立重写，并针对 `Pico mini / RP2040-Zero` 的外圈排针做了零焊接适配。
+Fork 后修改 `src/main.c`（引脚）或 `src/tusb_config.h`（采样率 / 位深）推送到 `main`，GitHub Actions 自动构建并输出 `.uf2` Artifact。
