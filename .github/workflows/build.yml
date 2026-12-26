@@ -3,6 +3,9 @@ name: Build RP2040 INMP441 USB Mic UF2
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
 
 jobs:
