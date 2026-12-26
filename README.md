@@ -43,3 +43,7 @@
 ## 编译
 
 复刻仓库后修改 `src/main.c`（引脚）或 `src/tusb_config.h`（采样率 / 位深）推送至 `main` 分支，GitHub Actions 自动编译并产出 `.uf2` 文件。
+
+## 许可
+
+[CC BY-NC 4.0](LICENSE)（署名-非商业性使用，禁止商用）。
