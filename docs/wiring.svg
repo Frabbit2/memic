@@ -3,15 +3,30 @@
   <rect x="0" y="0" width="920" height="430" rx="14" fill="#ffffff" stroke="#d8dee4" stroke-width="2"/>
 
   <!-- Section headers -->
-  <text x="230" y="32" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">RP2040 Pico mini (Type-C 朝上 · 正面)</text>
-  <text x="720" y="32" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">INMP441 圆形麦克风 (无针面朝上)</text>
+  <text x="230" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">RP2040 Pico mini (Type-C 朝上 · 正面)</text>
+  <text x="720" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">INMP441 圆形麦克风 (无针面朝上)</text>
+
+  <!-- Metallic gradient for Type-C shell -->
+  <defs>
+    <linearGradient id="usbcMetal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#b8c0c8"/>
+      <stop offset="20%" stop-color="#eef2f6"/>
+      <stop offset="50%" stop-color="#d5dce3"/>
+      <stop offset="82%" stop-color="#eef2f6"/>
+      <stop offset="100%" stop-color="#aeb7c0"/>
+    </linearGradient>
+    <linearGradient id="usbcRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#57606a"/>
+      <stop offset="100%" stop-color="#9aa4ae"/>
+    </linearGradient>
+  </defs>
 
   <!-- ===== WIRES (drawn behind pins for clean layering) ===== -->
   <g fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
     <!-- 1. GND: Left#2 -> Top-Left GND -->
-    <path stroke="#24292f" d="M127,118 L52,118 L52,48 L668,48 L668,148"/>
+    <path stroke="#24292f" d="M127,118 L52,118 L52,36 L668,36 L668,148"/>
     <!-- 2. VDD -> 3V3: Left#3 -> Top-Mid VDD -->
-    <path stroke="#cf222e" d="M127,150 L72,150 L72,62 L720,62 L720,148"/>
+    <path stroke="#cf222e" d="M127,150 L72,150 L72,48 L720,48 L720,148"/>
     <!-- 3. SD -> GP4: Right#5 -> Top-Right SD -->
     <path stroke="#0969da" d="M333,214 L495,214 L495,82 L772,82 L772,148"/>
     <!-- 4. L/R -> GP2: Right#3 -> Bottom-Left L/R -->
@@ -24,9 +39,39 @@
 
   <!-- ===== LEFT BOARD: Pico mini ===== -->
   <rect x="135" y="66" width="190" height="292" rx="14" fill="#1e7d45" stroke="#155d33" stroke-width="3"/>
-  <!-- Type-C port -->
-  <rect x="190" y="54" width="80" height="54" rx="8" fill="#c9d1d9" stroke="#8b949e" stroke-width="2"/>
-  <text x="230" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="#24292f">Type-C</text>
+  <!-- Realistic SMD Type-C receptacle -->
+  <g>
+    <!-- Side shield solder tabs -->
+    <rect x="184" y="68" width="8" height="14" rx="2" fill="#8b949e" stroke="#57606a" stroke-width="1"/>
+    <rect x="268" y="68" width="8" height="14" rx="2" fill="#8b949e" stroke="#57606a" stroke-width="1"/>
+    <rect x="184" y="96" width="8" height="14" rx="2" fill="#8b949e" stroke="#57606a" stroke-width="1"/>
+    <rect x="268" y="96" width="8" height="14" rx="2" fill="#8b949e" stroke="#57606a" stroke-width="1"/>
+    <!-- Bottom gold SMD pins -->
+    <g fill="#d4a72c" stroke="#7d5f00" stroke-width="0.4">
+      <rect x="197" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="203" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="209" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="215" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="221" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="227" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="233" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="239" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="245" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="251" y="109" width="3" height="9" rx="0.5"/>
+      <rect x="257" y="109" width="3" height="9" rx="0.5"/>
+    </g>
+    <!-- Main brushed metal shell -->
+    <rect x="190" y="57" width="80" height="54" rx="7" fill="url(#usbcMetal)" stroke="#6e7781" stroke-width="1.8"/>
+    <!-- Top plug opening bevel -->
+    <rect x="195" y="57" width="70" height="6" rx="2" fill="url(#usbcRim)"/>
+    <!-- Subtle inner center ridge / highlight -->
+    <line x1="196" y1="68" x2="264" y2="68" stroke="#ffffff" stroke-width="1.2" opacity="0.8"/>
+    <line x1="196" y1="106" x2="264" y2="106" stroke="#8b949e" stroke-width="1" opacity="0.6"/>
+    <!-- Small keyhole/locking notches -->
+    <rect x="204" y="75" width="9" height="4" rx="1.5" fill="#7d8690" opacity="0.65"/>
+    <rect x="247" y="75" width="9" height="4" rx="1.5" fill="#7d8690" opacity="0.65"/>
+    <text x="230" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#424a53" letter-spacing="0.5">Type-C</text>
+  </g>
 
   <!-- RP2040 chip -->
   <g transform="translate(230 205) rotate(45)">
