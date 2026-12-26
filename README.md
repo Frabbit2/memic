@@ -49,12 +49,4 @@
 
 ## 开源协议
 
-Copyright © 2026 Frabbit2
-
-本项目（源码、固件与文档）基于 [**Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)**](LICENSE) 协议发布。
-
-- **允许**：在非商业场景下自由获取、复制、修改与二次分发。
-- **要求**：保留原作者署名、协议链接，并说明所作修改。
-- **禁止**：用于任何以获取商业利益为目的的用途（包括售卖成品、打包收费或商业集成）。
-
-详见仓库根目录 [LICENSE](LICENSE) 文件。
+Copyright © 2026 Frabbit2 · 基于 [**CC BY-NC 4.0**](LICENSE) 协议发布（须署名，禁止商用）。
