@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #include "pico/stdlib.h"
 #include "hardware/pio.h"
@@ -21,15 +22,35 @@
 #define SAMPLE_RATE     CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE
 
 //--------------------------------------------------------------------+
-// Audio state (raw PCM straight through: 0 dB gain, no filter, no LED)
+// Audio state (default 0 dB bit-exact raw PCM; host slider -24..+24 dB)
+// UAC2 volume unit is 1/256 dB (signed 16-bit integer).
 //--------------------------------------------------------------------+
-static bool    mute[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX + 1];
-static int16_t volume[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX + 1];
+#define VOL_MIN_DB_Q8   (-24 * 256)
+#define VOL_MAX_DB_Q8   ( 24 * 256)
+#define VOL_RES_DB_Q8   (128)           // 0.5 dB step
+#define GAIN_Q12_UNITY  (4096)          // 1.0x in Q12 fixed-point
+
+static bool     mute[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX + 1];
+static int16_t  volume[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX + 1];
+static int32_t  gain_q12 = GAIN_Q12_UNITY;
 static uint32_t sampFreq;
 static uint8_t  clkValid;
 
 static audio_control_range_2_n_t(1) volumeRng[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX + 1];
 static audio_control_range_4_n_t(1) sampleFreqRng;
+
+static void update_gain(void) {
+    int32_t total_q8 = (int32_t)volume[0] + (int32_t)volume[1];
+    if (total_q8 < VOL_MIN_DB_Q8) total_q8 = VOL_MIN_DB_Q8;
+    if (total_q8 > VOL_MAX_DB_Q8) total_q8 = VOL_MAX_DB_Q8;
+    if (total_q8 == 0) {
+        gain_q12 = GAIN_Q12_UNITY;
+    } else {
+        float db = (float)total_q8 / 256.0f;
+        float lin = powf(10.0f, db / 20.0f);
+        gain_q12 = (int32_t)(lin * (float)GAIN_Q12_UNITY + 0.5f);
+    }
+}
 
 static PIO  i2s_pio = pio0;
 static uint i2s_sm  = 0;
@@ -51,10 +72,16 @@ static void audio_task(void) {
         if ((word_idx & 1u) == 1u) {
             if (mute[0] || mute[1]) {
                 pcm_tx_buf[tx_count++] = 0;
-            } else {
-                // Pure raw pass-through: keep INMP441 24-bit signed sample MSB-aligned
-                // inside 32-bit UAC2 container (0 dB gain, no filter, no DC removal).
+            } else if (gain_q12 == GAIN_Q12_UNITY) {
+                // Default 0 dB: bit-exact raw 24-bit MSB-aligned pass-through
                 pcm_tx_buf[tx_count++] = (int32_t)(raw & 0xFFFFFF00u);
+            } else {
+                // Apply host volume slider gain with 24-bit saturation guard
+                int32_t s24 = (int32_t)(raw & 0xFFFFFF00u) >> 8;
+                int64_t scaled = ((int64_t)s24 * (int64_t)gain_q12) >> 12;
+                if (scaled >  8388607) scaled =  8388607;
+                if (scaled < -8388608) scaled = -8388608;
+                pcm_tx_buf[tx_count++] = (int32_t)((uint32_t)scaled << 8);
             }
 
             if (tx_count == 64) {
@@ -92,10 +119,11 @@ int main(void) {
         mute[i] = false;
         volume[i] = 0;
         volumeRng[i].wNumSubRanges = 1;
-        volumeRng[i].subrange[0].bMin = 0;
-        volumeRng[i].subrange[0].bMax = 0;
-        volumeRng[i].subrange[0].bRes = 1;
+        volumeRng[i].subrange[0].bMin = VOL_MIN_DB_Q8;
+        volumeRng[i].subrange[0].bMax = VOL_MAX_DB_Q8;
+        volumeRng[i].subrange[0].bRes = VOL_RES_DB_Q8;
     }
+    update_gain();
 
     // 3. Initialize PIO I2S master receiver (GP4=SD, GP5=SCK, GP6=WS)
     uint offset = pio_add_program(i2s_pio, &i2s_in_program);
@@ -150,6 +178,7 @@ bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
                 TU_VERIFY(p_request->wLength == sizeof(audio_control_cur_2_t));
                 if (channelNum <= CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX) {
                     volume[channelNum] = ((audio_control_cur_2_t *)pBuff)->bCur;
+                    update_gain();
                     return true;
                 }
                 break;
