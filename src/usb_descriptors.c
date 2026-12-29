@@ -16,7 +16,7 @@ tusb_desc_device_t const desc_device = {
 
     .idVendor           = 0xCAFE,
     .idProduct          = 0x4011,
-    .bcdDevice          = 0x0100,
+    .bcdDevice          = 0x0201,
 
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
