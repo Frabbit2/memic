@@ -205,11 +205,11 @@ async fn main(_spawner: Spawner) {
     config.manufacturer = Some("DIY Audio");
     #[cfg(not(feature = "led"))]
     {
-        config.product = Some("Memic");
+        config.product = Some("Memic v1.0.0");
     }
     #[cfg(feature = "led")]
     {
-        config.product = Some("Memic LED");
+        config.product = Some("Memic v1.0.0 LED");
     }
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
