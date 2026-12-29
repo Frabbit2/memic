@@ -56,7 +56,7 @@ static void update_gain(void) {
 static PIO  i2s_pio = pio0;
 static uint i2s_sm  = 0;
 
-// Lock-free single-core ring buffer (power of 2 size)
+// Single-core ring buffer (power of 2 size)
 #define RING_SIZE       512u
 #define RING_MASK       (RING_SIZE - 1u)
 static int32_t  pcm_ring[RING_SIZE];
@@ -93,7 +93,6 @@ static void drain_i2s_task(void) {
                 pcm_ring[ring_w & RING_MASK] = sample;
                 ring_w++;
             } else {
-                // Drop oldest sample to stay low-latency
                 ring_r++;
                 pcm_ring[ring_w & RING_MASK] = sample;
                 ring_w++;
@@ -149,7 +148,7 @@ int main(void) {
 }
 
 //--------------------------------------------------------------------+
-// TinyUSB Audio Class Callbacks (UAC2)
+// TinyUSB Audio Class Callbacks (matches upstream audio_test 0.17.0)
 //--------------------------------------------------------------------+
 bool tud_audio_set_req_ep_cb(uint8_t rhport, tusb_control_request_t const *p_request, uint8_t *pBuff) {
     (void)rhport;
@@ -168,9 +167,9 @@ bool tud_audio_set_req_itf_cb(uint8_t rhport, tusb_control_request_t const *p_re
 bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p_request, uint8_t *pBuff) {
     (void)rhport;
 
-    uint8_t channelNum  = TU_U16_LOW(p_request->wValue);
-    uint8_t ctrlSel     = TU_U16_HIGH(p_request->wValue);
-    uint8_t entityID    = TU_U16_HIGH(p_request->wIndex);
+    uint8_t channelNum = TU_U16_LOW(p_request->wValue);
+    uint8_t ctrlSel    = TU_U16_HIGH(p_request->wValue);
+    uint8_t entityID   = TU_U16_HIGH(p_request->wIndex);
 
     // Feature Unit (ID 2)
     if (entityID == 2) {
@@ -223,17 +222,16 @@ bool tud_audio_get_req_itf_cb(uint8_t rhport, tusb_control_request_t const *p_re
 }
 
 bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p_request) {
-    uint8_t channelNum  = TU_U16_LOW(p_request->wValue);
-    uint8_t ctrlSel     = TU_U16_HIGH(p_request->wValue);
-    uint8_t entityID    = TU_U16_HIGH(p_request->wIndex);
+    uint8_t channelNum = TU_U16_LOW(p_request->wValue);
+    uint8_t ctrlSel    = TU_U16_HIGH(p_request->wValue);
+    uint8_t entityID   = TU_U16_HIGH(p_request->wIndex);
 
     // Input Terminal (ID 1)
     if (entityID == 1 && ctrlSel == AUDIO_TE_CTRL_CONNECTOR) {
-        audio_desc_channel_cluster_t ret = {
-            .bNrChannels = CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX,
-            .bmChannelConfig = AUDIO_CHANNEL_CONFIG_FRONT_LEFT,
-            .iChannelNames = 0
-        };
+        audio_desc_channel_cluster_t ret;
+        ret.bNrChannels     = 1;
+        ret.bmChannelConfig = (audio_channel_config_t)0;  // matches AUDIO_CHANNEL_CONFIG_NON_PREDEFINED
+        ret.iChannelNames   = 0;
         return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, (void *)&ret, sizeof(ret));
     }
 
@@ -242,16 +240,16 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
         switch (ctrlSel) {
             case AUDIO_FU_CTRL_MUTE:
                 if (channelNum <= CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX) {
-                    return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, &mute[channelNum], 1);
+                    return tud_control_xfer(rhport, p_request, &mute[channelNum], 1);
                 }
                 break;
 
             case AUDIO_FU_CTRL_VOLUME:
                 if (channelNum <= CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX) {
                     if (p_request->bRequest == AUDIO_CS_REQ_CUR) {
-                        return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, &volume[channelNum], sizeof(volume[channelNum]));
+                        return tud_control_xfer(rhport, p_request, &volume[channelNum], sizeof(volume[channelNum]));
                     } else if (p_request->bRequest == AUDIO_CS_REQ_RANGE) {
-                        return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, &volumeRng[channelNum], sizeof(volumeRng[channelNum]));
+                        return tud_control_xfer(rhport, p_request, &volumeRng[channelNum], sizeof(volumeRng[channelNum]));
                     }
                 }
                 break;
@@ -265,20 +263,18 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
     if (entityID == 4) {
         if (ctrlSel == AUDIO_CS_CTRL_SAM_FREQ) {
             if (p_request->bRequest == AUDIO_CS_REQ_CUR) {
-                return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, &sampFreq, sizeof(sampFreq));
+                return tud_control_xfer(rhport, p_request, &sampFreq, sizeof(sampFreq));
             } else if (p_request->bRequest == AUDIO_CS_REQ_RANGE) {
-                return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, &sampleFreqRng, sizeof(sampleFreqRng));
+                return tud_control_xfer(rhport, p_request, &sampleFreqRng, sizeof(sampleFreqRng));
             }
         } else if (ctrlSel == AUDIO_CS_CTRL_CLK_VALID) {
-            return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, &clkValid, sizeof(clkValid));
+            return tud_control_xfer(rhport, p_request, &clkValid, sizeof(clkValid));
         }
     }
 
     return false;
 }
 
-// Called once per 1 ms USB frame when host is streaming (alt setting 1).
-// Always writes exact 192 bytes (48 samples * 4 bytes) <= EP_IN_SZ_MAX (196).
 bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t itf, uint8_t ep_in, uint8_t cur_alt_setting) {
     (void)rhport;
     (void)itf;
@@ -304,5 +300,13 @@ bool tud_audio_tx_done_post_load_cb(uint8_t rhport, uint16_t n_bytes_copied, uin
     (void)itf;
     (void)ep_in;
     (void)cur_alt_setting;
+    return true;
+}
+
+bool tud_audio_set_itf_close_EP_cb(uint8_t rhport, tusb_control_request_t const *p_request) {
+    (void)rhport;
+    (void)p_request;
+    ring_r = 0;
+    ring_w = 0;
     return true;
 }
