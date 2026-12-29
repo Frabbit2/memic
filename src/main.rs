@@ -34,20 +34,13 @@ const SAMPLES_PER_PKT: usize = SAMPLE_RATE_HZ as usize / 1000; // 48
 const PACKET_LEN: usize = SAMPLES_PER_PKT * (WIDTH as usize);  // 144 bytes
 const DMA_WORDS: usize = SAMPLES_PER_PKT * 2;                  // 96 words (48 L+R pairs)
 
-// Exact linear gain in Q15 (32768 = 0 dB) for -100..=0 dB in 1 dB steps
+const S24_MIN: i64 = -(1 << 23);
+const S24_MAX: i64 = (1 << 23) - 1;
+
+// Exact linear gain in Q15 (32768 = 0 dB) for -8.0..=+32.0 dB in 0.5 dB steps (81 entries)
 #[rustfmt::skip]
-const DB_TO_Q15: [u16; 101] = [
-        0,     0,     0,     0,     1,     1,     1,     1,     1,     1, // -100..-91
-        1,     1,     1,     1,     2,     2,     2,     2,     3,     3, //  -90..-81
-        3,     4,     4,     5,     5,     6,     7,     7,     8,     9, //  -80..-71
-       10,    12,    13,    15,    16,    18,    21,    23,    26,    29, //  -70..-61
-       33,    37,    41,    46,    52,    58,    65,    73,    82,    92, //  -60..-51
-      104,   116,   130,   146,   164,   184,   207,   232,   260,   292, //  -50..-41
-      328,   368,   413,   463,   519,   583,   654,   734,   823,   924, //  -40..-31
-     1036,  1163,  1305,  1464,  1642,  1843,  2068,  2320,  2603,  2920, //  -30..-21
-     3277,  3677,  4125,  4629,  5193,  5827,  6538,  7336,  8231,  9235, //  -20..-11
-    10362, 11627, 13045, 14637, 16423, 18427, 20675, 23198, 26029, 29205, //  -10..-1
-    32768,                                                                 //    0 dB
+const DB_TO_Q15_HALF_DB: [i32; 81] = [
+      13045,   13818,   14637,   15504,   16423,   17396,   18427,   19519,       20675,   21900,   23198,   24573,   26029,   27571,   29205,   30935,       32768,   34710,   36766,   38945,   41252,   43697,   46286,   49029,       51934,   55011,   58271,   61723,   65381,   69255,   73358,   77705,       82309,   87187,   92353,   97825,  103622,  109761,  116265,  123154,      130452,  138182,  146369,  155042,  164229,  173960,  184268,  195187,      206752,  219003,  231980,  245725,  260285,  275708,  292045,  309350,      327680,  347096,  367663,  389448,  412525,  436968,  462860,  490286,      519338,  550111,  582707,  617234,  653808,  692548,  733584,  777052,      823095,  871866,  923528,  978250, 1036215, 1097615, 1162653, 1231544,     1304518,
 ];
 
 #[inline(always)]
@@ -55,13 +48,13 @@ fn volume_to_q15(vol: Option<Volume>) -> i32 {
     match vol {
         Some(Volume::Muted) => 0,
         Some(Volume::DeciBel(db)) => {
-            if db >= 0.0 {
-                32768
-            } else if db <= -100.0 {
-                0
+            if db <= -8.0 {
+                DB_TO_Q15_HALF_DB[0]
+            } else if db >= 32.0 {
+                DB_TO_Q15_HALF_DB[80]
             } else {
-                let idx = (db + 100.0 + 0.5) as usize;
-                DB_TO_Q15[idx.min(100)] as i32
+                let idx = ((db + 8.0) * 2.0 + 0.5) as usize;
+                DB_TO_Q15_HALF_DB[idx.min(80)]
             }
         }
         None => 32768,
@@ -129,7 +122,7 @@ async fn main(_spawner: Spawner) {
 
     let mut dma = DmaChannel::new(p.DMA_CH0, Irqs);
 
-    // USB UAC 1.0 Microphone (48 kHz / 24-bit mono + Mute/Volume Feature Unit)
+    // USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -8..+32 dB, 0.5 dB step, default 0 dB)
     let driver = Driver::new(p.USB, Irqs);
     let mut config = Config::new(0xCAFE, 0x4016);
     config.manufacturer = Some("DIY Audio");
@@ -183,7 +176,7 @@ async fn main(_spawner: Spawner) {
                     } else if gain_q15 == 0 {
                         0
                     } else {
-                        ((s24 as i64 * gain_q15 as i64) >> 15) as i32
+                        ((s24 as i64 * gain_q15 as i64) >> 15).clamp(S24_MIN, S24_MAX) as i32
                     };
                     let b = scaled.to_le_bytes();
                     let off = i * 3;
