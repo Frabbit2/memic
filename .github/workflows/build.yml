@@ -9,42 +9,36 @@ on:
       - 'docs/**'
   workflow_dispatch:
 
-env:
-  VERSION: v0.3.0
-
 jobs:
   build:
     runs-on: ubuntu-24.04
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake gcc-arm-none-eabi libnewlib-arm-none-eabi build-essential python3
-
-      - name: Checkout Raspberry Pi Pico SDK (v2.1.1)
-        uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          repository: raspberrypi/pico-sdk
-          ref: 2.1.1
-          path: pico-sdk
-          submodules: true
+          targets: thumbv6m-none-eabi
 
-      - name: Configure and build UF2
-        env:
-          PICO_SDK_PATH: ${{ github.workspace }}/pico-sdk
+      - name: Cache Cargo registry & target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.toml') }}
+
+      - name: Install elf2uf2-rs
+        run: cargo install --locked elf2uf2-rs
+
+      - name: Build UF2
         run: |
-          mkdir -p build
-          cd build
-          cmake .. -DPICO_BOARD=waveshare_rp2040_zero
-          make -j$(nproc)
-          cp memic.uf2 "memic-${VERSION}.uf2"
+          cargo build --release --target thumbv6m-none-eabi
+          elf2uf2-rs target/thumbv6m-none-eabi/release/memic memic.uf2
 
       - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
         with:
           name: memic-uf2
-          path: build/memic-${{ env.VERSION }}.uf2
+          path: memic.uf2
