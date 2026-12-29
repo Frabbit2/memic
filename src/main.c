@@ -11,25 +11,20 @@
 
 #include "i2s_in.pio.h"
 
-//--------------------------------------------------------------------+
 // Pin Mapping (RP2040 Pico mini / 2MB QSPI Flash, zero-solder headers)
-//--------------------------------------------------------------------+
 #define PIN_I2S_LR      2   // GP2 (Right #3) driven LOW -> Left channel select
 #define PIN_I2S_SD      4   // GP4 (Right #5) <- INMP441 SD
 #define PIN_I2S_SCK     5   // GP5 (Right #6) -> INMP441 SCK (BCLK)
                             // GP6 (Right #7) -> INMP441 WS  (LRCLK = SCK + 1)
 
 #define SAMPLE_RATE         CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE
-#define SAMPLES_PER_FRAME   (SAMPLE_RATE / 1000)    // 48 samples / 1 ms USB frame
+#define SAMPLES_PER_FRAME   (SAMPLE_RATE / 1000)    // 48 samples / 1 ms frame
 
-//--------------------------------------------------------------------+
-// Audio state (default 0 dB bit-exact raw PCM; host slider -8..+32 dB)
 // UAC2 volume unit is 1/256 dB (signed 16-bit integer).
-//--------------------------------------------------------------------+
 #define VOL_MIN_DB_Q8   (-8 * 256)
 #define VOL_MAX_DB_Q8   (32 * 256)
 #define VOL_RES_DB_Q8   (128)           // 0.5 dB step
-#define GAIN_Q12_UNITY  (4096)          // 1.0x in Q12 fixed-point
+#define GAIN_Q12_UNITY  (4096)
 
 static bool     mute[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX + 1];
 static int16_t  volume[CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX + 1];
@@ -56,14 +51,13 @@ static void update_gain(void) {
 static PIO  i2s_pio = pio0;
 static uint i2s_sm  = 0;
 
-// Single-core ring buffer (power of 2 size)
 #define RING_SIZE       512u
 #define RING_MASK       (RING_SIZE - 1u)
-static int32_t  pcm_ring[RING_SIZE];
+static int16_t  pcm_ring[RING_SIZE];
 static uint32_t ring_w = 0;
 static uint32_t ring_r = 0;
 
-static int32_t  frame_buf[SAMPLES_PER_FRAME];   // 48 * 4 = 192 bytes exact
+static int16_t  frame_buf[SAMPLES_PER_FRAME];   // 48 * 2 = 96 bytes exact
 
 static inline uint32_t ring_count(void) {
     return (ring_w - ring_r) & RING_MASK;
@@ -74,19 +68,20 @@ static void drain_i2s_task(void) {
 
     while (!pio_sm_is_rx_fifo_empty(i2s_pio, i2s_sm)) {
         uint32_t raw = pio_sm_get(i2s_pio, i2s_sm);
-        // Word 0 pushed by i2s_in.pio is Right; Word 1 is Left; alternates forever.
         if ((word_idx & 1u) == 1u) {
-            int32_t sample;
+            int16_t sample;
             if (mute[0] || mute[1]) {
                 sample = 0;
-            } else if (gain_q12 == GAIN_Q12_UNITY) {
-                sample = (int32_t)(raw & 0xFFFFFF00u);
             } else {
-                int32_t s24 = (int32_t)(raw & 0xFFFFFF00u) >> 8;
-                int64_t scaled = ((int64_t)s24 * (int64_t)gain_q12) >> 12;
-                if (scaled >  8388607) scaled =  8388607;
-                if (scaled < -8388608) scaled = -8388608;
-                sample = (int32_t)((uint32_t)scaled << 8);
+                // Top 16 bits of INMP441 24-bit MSB-aligned word
+                int32_t s16 = (int32_t)raw >> 16;
+                if (gain_q12 != GAIN_Q12_UNITY) {
+                    int32_t scaled = (s16 * gain_q12) >> 12;
+                    if (scaled >  32767) scaled =  32767;
+                    if (scaled < -32768) scaled = -32768;
+                    s16 = scaled;
+                }
+                sample = (int16_t)s16;
             }
 
             if (ring_count() < RING_MASK) {
@@ -102,19 +97,12 @@ static void drain_i2s_task(void) {
     }
 }
 
-//--------------------------------------------------------------------+
-// Main
-//--------------------------------------------------------------------+
 int main(void) {
-    // 1. Force INMP441 L/R pin LOW (0 V) via GP2 so no GND splice is needed
     gpio_init(PIN_I2S_LR);
     gpio_set_dir(PIN_I2S_LR, GPIO_OUT);
     gpio_put(PIN_I2S_LR, 0);
-
-    // Keep SD cleanly pulled low when no microphone is connected
     gpio_pull_down(PIN_I2S_SD);
 
-    // 2. Initialize USB audio control state
     sampFreq = SAMPLE_RATE;
     clkValid = 1;
 
@@ -133,12 +121,10 @@ int main(void) {
     }
     update_gain();
 
-    // 3. Initialize PIO I2S master receiver (GP4=SD, GP5=SCK, GP6=WS)
     uint offset = pio_add_program(i2s_pio, &i2s_in_program);
     i2s_in_program_init(i2s_pio, i2s_sm, offset, PIN_I2S_SD, PIN_I2S_SCK, SAMPLE_RATE);
     pio_sm_set_enabled(i2s_pio, i2s_sm, true);
 
-    // 4. Initialize TinyUSB device stack (NO LED touched on GP16)
     tud_init(0);
 
     while (1) {
@@ -147,9 +133,6 @@ int main(void) {
     }
 }
 
-//--------------------------------------------------------------------+
-// TinyUSB Audio Class Callbacks (matches upstream audio_test 0.17.0)
-//--------------------------------------------------------------------+
 bool tud_audio_set_req_ep_cb(uint8_t rhport, tusb_control_request_t const *p_request, uint8_t *pBuff) {
     (void)rhport;
     (void)p_request;
@@ -166,12 +149,10 @@ bool tud_audio_set_req_itf_cb(uint8_t rhport, tusb_control_request_t const *p_re
 
 bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p_request, uint8_t *pBuff) {
     (void)rhport;
-
     uint8_t channelNum = TU_U16_LOW(p_request->wValue);
     uint8_t ctrlSel    = TU_U16_HIGH(p_request->wValue);
     uint8_t entityID   = TU_U16_HIGH(p_request->wIndex);
 
-    // Feature Unit (ID 2)
     if (entityID == 2) {
         switch (ctrlSel) {
             case AUDIO_FU_CTRL_MUTE:
@@ -181,7 +162,6 @@ bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
                     return true;
                 }
                 break;
-
             case AUDIO_FU_CTRL_VOLUME:
                 TU_VERIFY(p_request->wLength == sizeof(audio_control_cur_2_t));
                 if (channelNum <= CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX) {
@@ -190,13 +170,11 @@ bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
                     return true;
                 }
                 break;
-
             default:
                 break;
         }
     }
 
-    // Clock Source (ID 4)
     if (entityID == 4 && ctrlSel == AUDIO_CS_CTRL_SAM_FREQ) {
         TU_VERIFY(p_request->wLength == sizeof(audio_control_cur_4_t));
         uint32_t reqFreq = ((audio_control_cur_4_t *)pBuff)->bCur;
@@ -226,16 +204,14 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
     uint8_t ctrlSel    = TU_U16_HIGH(p_request->wValue);
     uint8_t entityID   = TU_U16_HIGH(p_request->wIndex);
 
-    // Input Terminal (ID 1)
     if (entityID == 1 && ctrlSel == AUDIO_TE_CTRL_CONNECTOR) {
         audio_desc_channel_cluster_t ret;
         ret.bNrChannels     = 1;
-        ret.bmChannelConfig = (audio_channel_config_t)0;  // matches AUDIO_CHANNEL_CONFIG_NON_PREDEFINED
+        ret.bmChannelConfig = (audio_channel_config_t)0;
         ret.iChannelNames   = 0;
         return tud_audio_buffer_and_schedule_control_xfer(rhport, p_request, (void *)&ret, sizeof(ret));
     }
 
-    // Feature Unit (ID 2)
     if (entityID == 2) {
         switch (ctrlSel) {
             case AUDIO_FU_CTRL_MUTE:
@@ -243,7 +219,6 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
                     return tud_control_xfer(rhport, p_request, &mute[channelNum], 1);
                 }
                 break;
-
             case AUDIO_FU_CTRL_VOLUME:
                 if (channelNum <= CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX) {
                     if (p_request->bRequest == AUDIO_CS_REQ_CUR) {
@@ -253,13 +228,11 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
                     }
                 }
                 break;
-
             default:
                 break;
         }
     }
 
-    // Clock Source (ID 4)
     if (entityID == 4) {
         if (ctrlSel == AUDIO_CS_CTRL_SAM_FREQ) {
             if (p_request->bRequest == AUDIO_CS_REQ_CUR) {
@@ -279,7 +252,7 @@ bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t itf, uint8_t ep_in, u
     (void)rhport;
     (void)itf;
     (void)ep_in;
-    (void)cur_alt_setting;
+    if (cur_alt_setting != 1) return true;
 
     for (uint32_t i = 0; i < SAMPLES_PER_FRAME; i++) {
         if (ring_count() > 0) {
@@ -290,7 +263,7 @@ bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t itf, uint8_t ep_in, u
         }
     }
 
-    tud_audio_write(frame_buf, (uint16_t)(SAMPLES_PER_FRAME * sizeof(int32_t)));
+    tud_audio_write(frame_buf, (uint16_t)(SAMPLES_PER_FRAME * sizeof(int16_t)));
     return true;
 }
 
