@@ -81,19 +81,21 @@ async fn main(_spawner: Spawner) {
     let prg = embassy_rp::pio::program::pio_asm!(
         ".side_set 2",
         ".wrap_target",
-        "    in pins, 1          side 0b01", // L1  high -> samples R[0], pushes Right 32-bit word
+        // Word 0 (Left, WS=0): 32 bits -> autopushes at L32 into dma_buf[even]
+        "    in pins, 1          side 0b01", // L1  high -> bit 31 = prev R[0] (0)
         "    set x, 29           side 0b00", // L2  low
         "left_loop:",
-        "    in pins, 1          side 0b01", // L2..L31 high -> samples L[31..2]
+        "    in pins, 1          side 0b01", // L2..L31 high -> bits 30..1 = L[23..0]...
         "    jmp x-- left_loop   side 0b00", // L3..L32 low
-        "    in pins, 1          side 0b01", // L32 high -> samples L[1]
+        "    in pins, 1          side 0b01", // L32 high -> bit 0, autopush Word 0 (Left)
         "    set x, 29           side 0b10", // R1  low  -> WS rises 0 -> 1
-        "    in pins, 1          side 0b11", // R1  high -> samples L[0], pushes Left 32-bit word
+        // Word 1 (Right, WS=1): 32 bits -> autopushes at R32 into dma_buf[odd]
+        "    in pins, 1          side 0b11", // R1  high
         "    nop                 side 0b10", // R2  low
         "right_loop:",
-        "    in pins, 1          side 0b11", // R2..R31 high -> samples R[31..2]
+        "    in pins, 1          side 0b11", // R2..R31 high
         "    jmp x-- right_loop  side 0b10", // R3..R32 low
-        "    in pins, 1          side 0b11", // R32 high -> samples R[1]
+        "    in pins, 1          side 0b11", // R32 high -> autopush Word 1 (Right)
         "    nop                 side 0b00", // L1  low  -> WS falls 1 -> 0
         ".wrap",
     );
@@ -118,15 +120,14 @@ async fn main(_spawner: Spawner) {
     sm0.set_config(&pio_cfg);
     sm0.set_pin_dirs(Direction::In, &[&pin_sd]);
     sm0.set_pin_dirs(Direction::Out, &[&pin_sck, &pin_ws]);
-    sm0.set_enable(true);
 
     let mut dma = DmaChannel::new(p.DMA_CH0, Irqs);
 
     // USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -8..+32 dB, 0.5 dB step, default 0 dB)
     let driver = Driver::new(p.USB, Irqs);
-    let mut config = Config::new(0xCAFE, 0x4016);
+    let mut config = Config::new(0xCAFE, 0x4017);
     config.manufacturer = Some("DIY Audio");
-    config.product = Some("Memic v0.7");
+    config.product = Some("Memic v0.7.1");
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -163,14 +164,19 @@ async fn main(_spawner: Spawner) {
         let mut dma_buf = [0u32; DMA_WORDS];
         let mut packet = [0u8; PACKET_LEN];
         loop {
+            sm0.set_enable(false);
             stream.wait_enabled().await;
+            // Fresh aligned start: Word 0 = Left (WS=0), Word 1 = Right (WS=1)
+            sm0.restart();
+            sm0.set_enable(true);
             loop {
                 sm0.rx().dma_pull(&mut dma, &mut dma_buf, false).await;
 
                 let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
                 for i in 0..SAMPLES_PER_PKT {
-                    // Odd indices are Left channel (WS = 0)
-                    let s24 = (dma_buf[i * 2 + 1] as i32) >> 8;
+                    // Even indices are Left channel (WS = 0). Shift left by 1 to remove
+                    // the 1-bit Philips I2S delay, then arithmetic-right-shift to signed 24-bit.
+                    let s24 = ((dma_buf[i * 2] << 1) as i32) >> 8;
                     let scaled = if gain_q15 == 32768 {
                         s24
                     } else if gain_q15 == 0 {
