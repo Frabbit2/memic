@@ -30,9 +30,9 @@ const SAMPLE_RATE_HZ: u32 = 48_000;
 const RATES: [u32; 1] = [SAMPLE_RATE_HZ];
 const CHANNELS: [Channel; 1] = [Channel::LeftFront];
 const WIDTH: SampleWidth = SampleWidth::Width3Byte;
-const SAMPLES_PER_PKT: usize = SAMPLE_RATE_HZ as usize / 1000; // 48
-const PACKET_LEN: usize = SAMPLES_PER_PKT * (WIDTH as usize);  // 144 bytes
-const DMA_WORDS: usize = SAMPLES_PER_PKT * 2;                  // 96 words (48 L+R pairs)
+const SAMPLES_PER_PKT: usize = SAMPLE_RATE_HZ as usize / 1000;
+const PACKET_LEN: usize = SAMPLES_PER_PKT * (WIDTH as usize);
+const DMA_WORDS: usize = SAMPLES_PER_PKT * 2;
 
 const S24_MIN: i64 = -(1 << 23);
 const S24_MAX: i64 = (1 << 23) - 1;
@@ -64,7 +64,6 @@ fn volume_to_q15(vol: Option<Volume>) -> i32 {
 async fn main(_spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
-    // INMP441 L/R -> GP2 (0 V = Left channel)
     let _lr = Output::new(p.PIN_2, Level::Low);
 
     let Pio {
@@ -94,8 +93,9 @@ async fn main(_spawner: Spawner) {
     );
     let loaded = common.load_program(&prg.program);
 
+    // Diagnostic: Pull::Up distinguishes "SD floating/disconnected (all 1s)" vs "SD actively driven LOW (all 0s)"
     let mut pin_sd = common.make_pio_pin(p.PIN_4);
-    pin_sd.set_pull(Pull::Down);
+    pin_sd.set_pull(Pull::Up);
     let pin_sck = common.make_pio_pin(p.PIN_5);
     let pin_ws = common.make_pio_pin(p.PIN_6);
 
@@ -117,9 +117,9 @@ async fn main(_spawner: Spawner) {
     let mut dma = DmaChannel::new(p.DMA_CH0, Irqs);
 
     let driver = Driver::new(p.USB, Irqs);
-    let mut config = Config::new(0xCAFE, 0x4018);
+    let mut config = Config::new(0xCAFE, 0x4019);
     config.manufacturer = Some("DIY Audio");
-    config.product = Some("Memic v0.7.2");
+    config.product = Some("Memic v0.7.3");
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -163,27 +163,27 @@ async fn main(_spawner: Spawner) {
             loop {
                 sm0.rx().dma_pull(&mut dma, &mut dma_buf, false).await;
 
-                // Diagnostic: auto-pick whichever slot (even or odd) actually has data
-                let mut even_nz = 0u32;
-                let mut odd_nz = 0u32;
-                for i in 0..SAMPLES_PER_PKT {
-                    if dma_buf[i * 2] != 0 { even_nz += 1; }
-                    if dma_buf[i * 2 + 1] != 0 { odd_nz += 1; }
+                let mut all_zero = true;
+                let mut all_one = true;
+                for &w in &dma_buf {
+                    if w != 0 { all_zero = false; }
+                    if w != u32::MAX { all_one = false; }
                 }
 
                 let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
-                let all_zero = (even_nz + odd_nz) == 0;
-                let use_odd = odd_nz > even_nz;
-
                 for i in 0..SAMPLES_PER_PKT {
                     let s24 = if all_zero {
-                        // Emit quiet 1 kHz diagnostic square (-30 dB) when GP4 reads pure zeros
+                        // -30 dB 1 kHz = INMP441 actively driving SD LOW (0)
                         let v = if tone_phase < 24 { 260_000i32 } else { -260_000i32 };
                         tone_phase = (tone_phase + 1) % 48;
                         v
+                    } else if all_one {
+                        // -15 dB 2 kHz = SD floating / INMP441 not driving SD at all
+                        let v = if tone_phase < 12 { 1_450_000i32 } else { -1_450_000i32 };
+                        tone_phase = (tone_phase + 1) % 24;
+                        v
                     } else {
-                        let raw = if use_odd { dma_buf[i * 2 + 1] } else { dma_buf[i * 2] };
-                        ((raw << 1) as i32) >> 8
+                        ((dma_buf[i * 2] << 1) as i32) >> 8
                     };
 
                     let scaled = if gain_q15 == 32768 {
