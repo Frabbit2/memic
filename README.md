@@ -33,8 +33,8 @@
 ## 烧录
 
 1. 从 [Releases](../../releases) 下载固件（二选一）：
-   - `memic-v1.0.0.uf2`：无灯版（识别为 **`Memic`**）
-   - `memic-v1.0.0-led.uf2`：开灯版（识别为 **`Memic LED`**，`GP16` 青蓝待机 / 翠绿录音 / 暗红静音）
+   - `memic-v1.0.0.uf2`：无灯版（识别为 **`Memic v1.0.0`**）
+   - `memic-v1.0.0-led.uf2`：开灯版（识别为 **`Memic v1.0.0 LED`**，`GP16` 青蓝待机 / 翠绿录音 / 暗红静音）
 2. 保持 USB 连接，**按住 `BOOT` → 短按 `RESET` → 松开 `BOOT`**（无复位键的开发板按住 `BOOT` 再插 USB）。
 3. 拖入 `RPI-RP2` 磁盘，自动重启即可使用。
 
