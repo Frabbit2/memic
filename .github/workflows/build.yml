@@ -20,8 +20,18 @@ jobs:
         with:
           targets: thumbv6m-none-eabi
 
-      - name: Install system deps
-        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - name: Cache elf2uf2-rs binary
+        id: elf2uf2-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/elf2uf2-rs
+          key: ${{ runner.os }}-elf2uf2-rs-2.2.0
+
+      - name: Install elf2uf2-rs (on cache miss)
+        if: steps.elf2uf2-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y libudev-dev
+          cargo install --locked elf2uf2-rs --version 2.2.0
 
       - name: Cache Cargo registry & target
         uses: actions/cache@v4
@@ -31,9 +41,8 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.toml') }}
-
-      - name: Install elf2uf2-rs
-        run: cargo install --locked elf2uf2-rs
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
       - name: Build UF2
         run: |
