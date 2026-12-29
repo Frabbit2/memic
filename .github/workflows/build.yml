@@ -40,31 +40,32 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-v3-${{ hashFiles('Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-v4-${{ hashFiles('Cargo.toml') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-v3-
+            ${{ runner.os }}-cargo-v4-
 
-      - name: Patch embassy-usb UAC1 volume range (-8..+32 dB, 1 dB step, default 0 dB)
+      - name: Patch embassy-usb UAC1 volume range (-10..+40 dB, 0.5 dB step, default 0 dB)
         run: |
           cargo fetch --locked || cargo fetch
           FUNC=$(find ~/.cargo/git/checkouts -path '*/embassy-usb/src/class/uac/device/function.rs' | head -n 1)
           echo "Patching $FUNC"
           python3 - "$FUNC" << 'EOF'
-          import sys
+          import sys, re
           p = sys.argv[1]
           s = open(p, 'r', encoding='utf-8').read()
-          repls = [
-              ('const MIN_VOLUME_DB: i16 = -100;', 'const MIN_VOLUME_DB: i16 = -8;'),
-              ('const MAX_VOLUME_DB: i16 = 0;', 'const MAX_VOLUME_DB: i16 = 32;'),
-              ('volume_8q8_db: [MAX_VOLUME_DB * VOLUME_STEPS_PER_DB; MAX_AUDIO_CHANNEL_COUNT],',
-               'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],'),
-              ('_ => VOLUME_STEPS_PER_DB / 2,', '_ => VOLUME_STEPS_PER_DB,'),
-          ]
-          for old, new in repls:
-              if new in s:
-                  continue
-              assert old in s, f'Pattern not found: {old}'
-              s = s.replace(old, new, 1)
+          s, n1 = re.subn(r'const MIN_VOLUME_DB: i16 = -?\d+;', 'const MIN_VOLUME_DB: i16 = -10;', s, count=1)
+          s, n2 = re.subn(r'const MAX_VOLUME_DB: i16 = -?\d+;', 'const MAX_VOLUME_DB: i16 = 40;', s, count=1)
+          s, n3 = re.subn(
+              r'volume_8q8_db: \[[^;]+; MAX_AUDIO_CHANNEL_COUNT\],',
+              'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],',
+              s, count=1
+          )
+          s, n4 = re.subn(
+              r'_ => VOLUME_STEPS_PER_DB(?:\s*/\s*\d+)?,',
+              '_ => VOLUME_STEPS_PER_DB / 2,',
+              s, count=1
+          )
+          assert (n1, n2, n3, n4) == (1, 1, 1, 1), f'Patch mismatch: {(n1, n2, n3, n4)}'
           open(p, 'w', encoding='utf-8').write(s)
           EOF
 
