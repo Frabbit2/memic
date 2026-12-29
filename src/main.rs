@@ -46,10 +46,10 @@ const RING_TARGET: usize = 256; // ~5.3 ms target fill
 const S24_MIN: i64 = -(1 << 23);
 const S24_MAX: i64 = (1 << 23) - 1;
 
-// Exact linear gain in Q15 (32768 = 0 dB) for -8..=+32 dB in 1 dB steps (41 entries)
+// Exact linear gain in Q15 (32768 = 0 dB) for -10.0..=+40.0 dB in 0.5 dB steps (101 entries)
 #[rustfmt::skip]
-const DB_TO_Q15_1DB: [i32; 41] = [
-      13045,   14637,   16423,   18427,   20675,   23198,   26029,   29205,       32768,   36766,   41252,   46286,   51934,   58271,   65381,   73358,       82309,   92353,  103622,  116265,  130452,  146369,  164229,  184268,      206752,  231980,  260285,  292045,  327680,  367663,  412525,  462860,      519338,  582707,  653808,  733584,  823095,  923528, 1036215, 1162653,     1304518,
+const DB_TO_Q15_HALF_DB: [i32; 101] = [
+      10362,   10976,   11627,   12315,   13045,   13818,   14637,   15504,       16423,   17396,   18427,   19519,   20675,   21900,   23198,   24573,       26029,   27571,   29205,   30935,   32768,   34710,   36766,   38945,       41252,   43697,   46286,   49029,   51934,   55011,   58271,   61723,       65381,   69255,   73358,   77705,   82309,   87187,   92353,   97825,      103622,  109761,  116265,  123154,  130452,  138182,  146369,  155042,      164229,  173960,  184268,  195187,  206752,  219003,  231980,  245725,      260285,  275708,  292045,  309350,  327680,  347096,  367663,  389448,      412525,  436968,  462860,  490286,  519338,  550111,  582707,  617234,      653808,  692548,  733584,  777052,  823095,  871866,  923528,  978250,     1036215, 1097615, 1162653, 1231544, 1304518, 1381815, 1463693, 1550422,     1642290, 1739602, 1842680, 1951866, 2067521, 2190029, 2319797, 2457253,     2602855, 2757084, 2920451, 3093499, 3276800,
 ];
 
 struct RingBuf {
@@ -103,13 +103,13 @@ fn volume_to_q15(vol: Option<Volume>) -> i32 {
     match vol {
         Some(Volume::Muted) => 0,
         Some(Volume::DeciBel(db)) => {
-            if db <= -8.0 {
-                DB_TO_Q15_1DB[0]
-            } else if db >= 32.0 {
-                DB_TO_Q15_1DB[40]
+            if db <= -10.0 {
+                DB_TO_Q15_HALF_DB[0]
+            } else if db >= 40.0 {
+                DB_TO_Q15_HALF_DB[100]
             } else {
-                let idx = (db + 8.0 + 0.5) as usize;
-                DB_TO_Q15_1DB[idx.min(40)]
+                let idx = ((db + 10.0) * 2.0 + 0.5) as usize;
+                DB_TO_Q15_HALF_DB[idx.min(100)]
             }
         }
         None => 32768,
@@ -174,17 +174,16 @@ async fn main(_spawner: Spawner) {
     sm0.set_pin_dirs(Direction::In, &[&pin_sd]);
     sm0.set_pin_dirs(Direction::Out, &[&pin_sck, &pin_ws]);
 
-    // Start PIO once and keep it running continuously so INMP441 stays warm & aligned
     sm0.restart();
     sm0.set_enable(true);
 
     let mut dma = DmaChannel::new(p.DMA_CH0, Irqs);
 
-    // USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -8..+32 dB, 1 dB step, default 0 dB)
+    // USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -10..+40 dB, 0.5 dB step = 100 Windows ticks, default 0 dB)
     let driver = Driver::new(p.USB, Irqs);
-    let mut config = Config::new(0xCAFE, 0x4021);
+    let mut config = Config::new(0xCAFE, 0x4022);
     config.manufacturer = Some("DIY Audio");
-    config.product = Some("Memic v0.9");
+    config.product = Some("Memic v0.9.1");
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -225,7 +224,6 @@ async fn main(_spawner: Spawner) {
             ring.lock(|r| {
                 let mut r = r.borrow_mut();
                 for i in 0..SAMPLES_NOMINAL {
-                    // Word 0 (even) = Left channel (WS=0); shift left 1 for Philips I2S alignment
                     let s24 = ((dma_buf[i * 2] << 1) as i32) >> 8;
                     r.push(s24);
                 }
@@ -238,7 +236,6 @@ async fn main(_spawner: Spawner) {
         let mut packet = [0u8; MAX_PACKET_LEN];
         loop {
             stream.wait_enabled().await;
-            // Clear stale samples and pre-fill to target latency before starting stream
             ring.lock(|r| r.borrow_mut().clear());
             let mut primed = false;
             loop {
@@ -257,7 +254,6 @@ async fn main(_spawner: Spawner) {
                         }
                     }
 
-                    // Gentle 1-sample drift compensation against USB 1 kHz SOF clock
                     let count = if avail > RING_TARGET + 96 {
                         SAMPLES_NOMINAL + 1
                     } else if avail < RING_TARGET.saturating_sub(96) {
