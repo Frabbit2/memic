@@ -24,7 +24,7 @@ const WIDTH: SampleWidth = SampleWidth::Width3Byte;
 // 48 samples/ms * 3 bytes/sample = 144 bytes/packet
 const PACKET_LEN: usize = (SAMPLE_RATE_HZ as usize / 1000) * (WIDTH as usize);
 
-#[embassy_executor::main(executor = "embassy_rp::executor::Executor", entry = "cortex_m_rt::entry")]
+#[embassy_executor::main]
 async fn main(_spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
     let driver = Driver::new(p.USB, Irqs);
