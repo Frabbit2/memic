@@ -27,37 +27,15 @@ extern "C" {
 
 #define CFG_TUD_ENABLED       1
 #define CFG_TUD_MAX_SPEED     BOARD_TUD_MAX_SPEED
-
-#ifndef CFG_TUSB_MEM_SECTION
-#define CFG_TUSB_MEM_SECTION
-#endif
-
-#ifndef CFG_TUSB_MEM_ALIGN
-#define CFG_TUSB_MEM_ALIGN    __attribute__ ((aligned(4)))
-#endif
-
-#ifndef CFG_TUD_ENDPOINT0_SIZE
 #define CFG_TUD_ENDPOINT0_SIZE 64
-#endif
 
-#define CFG_TUD_AUDIO         1
+// Custom UAC 1.0 driver via usbd_app_driver_get_cb (bypasses TinyUSB UAC2 / Windows usbaudio2.sys)
+#define CFG_TUD_AUDIO         0
 #define CFG_TUD_CDC           0
 #define CFG_TUD_MSC           0
 #define CFG_TUD_HID           0
 #define CFG_TUD_MIDI          0
 #define CFG_TUD_VENDOR        0
-
-#define CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE                    48000
-#define CFG_TUD_AUDIO_FUNC_1_DESC_LEN                       TUD_AUDIO_MIC_ONE_CH_DESC_LEN
-#define CFG_TUD_AUDIO_FUNC_1_N_AS_INT                       1
-#define CFG_TUD_AUDIO_FUNC_1_CTRL_BUF_SZ                    64
-
-#define CFG_TUD_AUDIO_ENABLE_EP_IN                          1
-#define CFG_TUD_AUDIO_FUNC_1_N_BYTES_PER_SAMPLE_TX          2
-#define CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX                  1
-#define CFG_TUD_AUDIO_EP_SZ_IN                              TUD_AUDIO_EP_SIZE(CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE, CFG_TUD_AUDIO_FUNC_1_N_BYTES_PER_SAMPLE_TX, CFG_TUD_AUDIO_FUNC_1_N_CHANNELS_TX)
-#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX                   CFG_TUD_AUDIO_EP_SZ_IN
-#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SW_BUF_SZ                ((TUD_OPT_HIGH_SPEED ? 8 : 1) * CFG_TUD_AUDIO_EP_SZ_IN)
 
 #ifdef __cplusplus
 }
