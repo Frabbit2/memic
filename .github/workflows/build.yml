@@ -40,9 +40,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-v4-${{ hashFiles('Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-v5-${{ hashFiles('Cargo.toml') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-v4-
+            ${{ runner.os }}-cargo-v5-
 
       - name: Patch embassy-usb UAC1 volume range (-10..+40 dB, 0.5 dB step, default 0 dB)
         run: |
@@ -55,17 +55,17 @@ jobs:
           s = open(p, 'r', encoding='utf-8').read()
           s, n1 = re.subn(r'const MIN_VOLUME_DB: i16 = -?\d+;', 'const MIN_VOLUME_DB: i16 = -10;', s, count=1)
           s, n2 = re.subn(r'const MAX_VOLUME_DB: i16 = -?\d+;', 'const MAX_VOLUME_DB: i16 = 40;', s, count=1)
-          s, n3 = re.subn(
-              r'volume_8q8_db: \[[^;]+; MAX_AUDIO_CHANNEL_COUNT\],',
-              'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],',
-              s, count=1
+          s = s.replace(
+              'volume_8q8_db: [MAX_VOLUME_DB * VOLUME_STEPS_PER_DB; MAX_AUDIO_CHANNEL_COUNT],',
+              'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],'
           )
           s, n4 = re.subn(
               r'_ => VOLUME_STEPS_PER_DB(?:\s*/\s*\d+)?,',
               '_ => VOLUME_STEPS_PER_DB / 2,',
               s, count=1
           )
-          assert (n1, n2, n3, n4) == (1, 1, 1, 1), f'Patch mismatch: {(n1, n2, n3, n4)}'
+          assert (n1, n2, n4) == (1, 1, 1), f'Patch mismatch: {(n1, n2, n4)}'
+          assert 'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],' in s, 'default 0 dB patch missing'
           open(p, 'w', encoding='utf-8').write(s)
           EOF
 
