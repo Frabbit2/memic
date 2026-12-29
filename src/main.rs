@@ -37,7 +37,6 @@ const DMA_WORDS: usize = SAMPLES_PER_PKT * 2;                  // 96 words (48 L
 const S24_MIN: i64 = -(1 << 23);
 const S24_MAX: i64 = (1 << 23) - 1;
 
-// Exact linear gain in Q15 (32768 = 0 dB) for -8.0..=+32.0 dB in 0.5 dB steps (81 entries)
 #[rustfmt::skip]
 const DB_TO_Q15_HALF_DB: [i32; 81] = [
       13045,   13818,   14637,   15504,   16423,   17396,   18427,   19519,       20675,   21900,   23198,   24573,   26029,   27571,   29205,   30935,       32768,   34710,   36766,   38945,   41252,   43697,   46286,   49029,       51934,   55011,   58271,   61723,   65381,   69255,   73358,   77705,       82309,   87187,   92353,   97825,  103622,  109761,  116265,  123154,      130452,  138182,  146369,  155042,  164229,  173960,  184268,  195187,      206752,  219003,  231980,  245725,  260285,  275708,  292045,  309350,      327680,  347096,  367663,  389448,  412525,  436968,  462860,  490286,      519338,  550111,  582707,  617234,  653808,  692548,  733584,  777052,      823095,  871866,  923528,  978250, 1036215, 1097615, 1162653, 1231544,     1304518,
@@ -68,10 +67,6 @@ async fn main(_spawner: Spawner) {
     // INMP441 L/R -> GP2 (0 V = Left channel)
     let _lr = Output::new(p.PIN_2, Level::Low);
 
-    // PIO0 SM0: Philips I2S 32-bit stereo master receiver (64 SCK/frame)
-    //   IN_PIN    = GP4 (SD)
-    //   SIDESET 0 = GP5 (SCK)
-    //   SIDESET 1 = GP6 (WS, strictly SCK + 1)
     let Pio {
         mut common,
         mut sm0,
@@ -81,22 +76,20 @@ async fn main(_spawner: Spawner) {
     let prg = embassy_rp::pio::program::pio_asm!(
         ".side_set 2",
         ".wrap_target",
-        // Word 0 (Left, WS=0): 32 bits -> autopushes at L32 into dma_buf[even]
-        "    in pins, 1          side 0b01", // L1  high -> bit 31 = prev R[0] (0)
-        "    set x, 29           side 0b00", // L2  low
+        "    in pins, 1          side 0b01",
+        "    set x, 29           side 0b00",
         "left_loop:",
-        "    in pins, 1          side 0b01", // L2..L31 high -> bits 30..1 = L[23..0]...
-        "    jmp x-- left_loop   side 0b00", // L3..L32 low
-        "    in pins, 1          side 0b01", // L32 high -> bit 0, autopush Word 0 (Left)
-        "    set x, 29           side 0b10", // R1  low  -> WS rises 0 -> 1
-        // Word 1 (Right, WS=1): 32 bits -> autopushes at R32 into dma_buf[odd]
-        "    in pins, 1          side 0b11", // R1  high
-        "    nop                 side 0b10", // R2  low
+        "    in pins, 1          side 0b01",
+        "    jmp x-- left_loop   side 0b00",
+        "    in pins, 1          side 0b01",
+        "    set x, 29           side 0b10",
+        "    in pins, 1          side 0b11",
+        "    nop                 side 0b10",
         "right_loop:",
-        "    in pins, 1          side 0b11", // R2..R31 high
-        "    jmp x-- right_loop  side 0b10", // R3..R32 low
-        "    in pins, 1          side 0b11", // R32 high -> autopush Word 1 (Right)
-        "    nop                 side 0b00", // L1  low  -> WS falls 1 -> 0
+        "    in pins, 1          side 0b11",
+        "    jmp x-- right_loop  side 0b10",
+        "    in pins, 1          side 0b11",
+        "    nop                 side 0b00",
         ".wrap",
     );
     let loaded = common.load_program(&prg.program);
@@ -123,11 +116,10 @@ async fn main(_spawner: Spawner) {
 
     let mut dma = DmaChannel::new(p.DMA_CH0, Irqs);
 
-    // USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -8..+32 dB, 0.5 dB step, default 0 dB)
     let driver = Driver::new(p.USB, Irqs);
-    let mut config = Config::new(0xCAFE, 0x4017);
+    let mut config = Config::new(0xCAFE, 0x4018);
     config.manufacturer = Some("DIY Audio");
-    config.product = Some("Memic v0.7.1");
+    config.product = Some("Memic v0.7.2");
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -148,7 +140,6 @@ async fn main(_spawner: Spawner) {
 
     let mut uac_config = source::Config::new(&RATES, WIDTH, &CHANNELS);
     let controls = FeatureUnitControls::MUTE | FeatureUnitControls::VOLUME;
-    // Master + 1 audio channel
     let _ = uac_config.feature_unit.push(controls);
     let _ = uac_config.feature_unit.push(controls);
     uac_config.buffers = 2;
@@ -163,20 +154,38 @@ async fn main(_spawner: Spawner) {
     let mic_fut = async {
         let mut dma_buf = [0u32; DMA_WORDS];
         let mut packet = [0u8; PACKET_LEN];
+        let mut tone_phase: usize = 0;
         loop {
             sm0.set_enable(false);
             stream.wait_enabled().await;
-            // Fresh aligned start: Word 0 = Left (WS=0), Word 1 = Right (WS=1)
             sm0.restart();
             sm0.set_enable(true);
             loop {
                 sm0.rx().dma_pull(&mut dma, &mut dma_buf, false).await;
 
-                let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
+                // Diagnostic: auto-pick whichever slot (even or odd) actually has data
+                let mut even_nz = 0u32;
+                let mut odd_nz = 0u32;
                 for i in 0..SAMPLES_PER_PKT {
-                    // Even indices are Left channel (WS = 0). Shift left by 1 to remove
-                    // the 1-bit Philips I2S delay, then arithmetic-right-shift to signed 24-bit.
-                    let s24 = ((dma_buf[i * 2] << 1) as i32) >> 8;
+                    if dma_buf[i * 2] != 0 { even_nz += 1; }
+                    if dma_buf[i * 2 + 1] != 0 { odd_nz += 1; }
+                }
+
+                let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
+                let all_zero = (even_nz + odd_nz) == 0;
+                let use_odd = odd_nz > even_nz;
+
+                for i in 0..SAMPLES_PER_PKT {
+                    let s24 = if all_zero {
+                        // Emit quiet 1 kHz diagnostic square (-30 dB) when GP4 reads pure zeros
+                        let v = if tone_phase < 24 { 260_000i32 } else { -260_000i32 };
+                        tone_phase = (tone_phase + 1) % 48;
+                        v
+                    } else {
+                        let raw = if use_odd { dma_buf[i * 2 + 1] } else { dma_buf[i * 2] };
+                        ((raw << 1) as i32) >> 8
+                    };
+
                     let scaled = if gain_q15 == 32768 {
                         s24
                     } else if gain_q15 == 0 {
