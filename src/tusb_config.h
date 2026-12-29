@@ -22,9 +22,19 @@ extern "C" {
 #define CFG_TUD_MIDI                0
 #define CFG_TUD_VENDOR              0
 
-// Exact match to upstream TinyUSB audio_test (16-bit, 48 kHz, Mono)
 #define CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE                    48000
-#define CFG_TUD_AUDIO_FUNC_1_DESC_LEN                       TUD_AUDIO_MIC_ONE_CH_DESC_LEN
+#define CFG_TUD_AUDIO_FUNC_1_DESC_LEN                       (TUD_AUDIO_DESC_IAD_LEN \
+  + TUD_AUDIO_DESC_STD_AC_LEN \
+  + TUD_AUDIO_DESC_CS_AC_LEN \
+  + TUD_AUDIO_DESC_CLK_SRC_LEN \
+  + TUD_AUDIO_DESC_INPUT_TERM_LEN \
+  + TUD_AUDIO_DESC_OUTPUT_TERM_LEN \
+  + TUD_AUDIO_DESC_STD_AS_INT_LEN \
+  + TUD_AUDIO_DESC_STD_AS_INT_LEN \
+  + TUD_AUDIO_DESC_CS_AS_INT_LEN \
+  + TUD_AUDIO_DESC_TYPE_I_FORMAT_LEN \
+  + TUD_AUDIO_DESC_STD_AS_ISO_EP_LEN \
+  + TUD_AUDIO_DESC_CS_AS_ISO_EP_LEN)
 #define CFG_TUD_AUDIO_FUNC_1_N_AS_INT                       1
 #define CFG_TUD_AUDIO_FUNC_1_CTRL_BUF_SZ                    64
 
@@ -35,7 +45,7 @@ extern "C" {
 
 #define CFG_TUD_AUDIO_EP_SZ_IN                              98
 #define CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX                   CFG_TUD_AUDIO_EP_SZ_IN
-#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SW_BUF_SZ                CFG_TUD_AUDIO_EP_SZ_IN
+#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SW_BUF_SZ                (CFG_TUD_AUDIO_EP_SZ_IN * 2)
 
 #ifdef __cplusplus
 }
