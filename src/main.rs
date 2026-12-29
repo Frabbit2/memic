@@ -1,46 +1,51 @@
 #![no_std]
 #![no_main]
 
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use embassy_executor::Spawner;
-use embassy_futures::join::join;
+use embassy_futures::join::join3;
 use embassy_rp::bind_interrupts;
+use embassy_rp::dma;
 use embassy_rp::gpio::{Level, Output, Pull};
 use embassy_rp::multicore::{Stack, spawn_core1};
-use embassy_rp::peripherals::{PIO0, USB};
+use embassy_rp::peripherals::{DMA_CH0, PIO0, PIO1, USB};
 use embassy_rp::pio::{
     Config as PioConfig, Direction, FifoJoin, InterruptHandler as PioIrq, Pio, ShiftConfig,
     ShiftDirection,
 };
 use embassy_rp::pio_programs::clock_divider::calculate_pio_clock_divider_x256;
+use embassy_rp::pio_programs::ws2812::{PioWs2812, PioWs2812Program};
 use embassy_rp::uid::uid_hex;
 use embassy_rp::usb::{Driver, InterruptHandler as UsbIrq};
+use embassy_time::Timer;
 use embassy_usb::class::uac::device::source::{self, AudioSource, FeatureUnitControls, State};
 use embassy_usb::class::uac::device::{Channel, SampleWidth, Volume};
 use embassy_usb::driver::{Endpoint as _, EndpointIn as _};
 use embassy_usb::{Builder, Config};
 use panic_halt as _;
+use smart_leds::RGB8;
 
 bind_interrupts!(struct Irqs {
     USBCTRL_IRQ => UsbIrq<USB>;
     PIO0_IRQ_0  => PioIrq<PIO0>;
+    PIO1_IRQ_0  => PioIrq<PIO1>;
+    DMA_IRQ_0   => dma::InterruptHandler<DMA_CH0>;
 });
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
 const RATES: [u32; 1] = [SAMPLE_RATE_HZ];
 const CHANNELS: [Channel; 1] = [Channel::LeftFront];
 const WIDTH: SampleWidth = SampleWidth::Width3Byte;
-const SAMPLES_NOMINAL: usize = SAMPLE_RATE_HZ as usize / 1000; // 48
-const SAMPLES_MAX: usize = SAMPLES_NOMINAL + 1;                // 49
-const MAX_PACKET_LEN: usize = SAMPLES_MAX * (WIDTH as usize);  // 147 bytes
+const SAMPLES_NOMINAL: usize = SAMPLE_RATE_HZ as usize / 1000;
+const SAMPLES_MAX: usize = SAMPLES_NOMINAL + 1;
+const MAX_PACKET_LEN: usize = SAMPLES_MAX * (WIDTH as usize);
 
-// Lock-free SPSC ring buffer between Core 1 (PIO reader) and Core 0 (USB TX)
-const RING_CAP: usize = 2048; // ~42.7 ms
+const RING_CAP: usize = 2048;
 const RING_MASK: usize = RING_CAP - 1;
-const RING_TARGET: usize = 480; // 10 ms target fill
-const DRIFT_BAND: usize = 192;  // +/- 4 ms hysteresis before adjusting packet size
-const FADE_SAMPLES: u32 = 480;  // 10 ms gentle fade-in on recording start
+const RING_TARGET: usize = 480;
+const DRIFT_BAND: usize = 192;
+const FADE_SAMPLES: u32 = 480;
 
 const S24_MIN: i64 = -(1 << 23);
 const S24_MAX: i64 = (1 << 23) - 1;
@@ -49,8 +54,9 @@ static mut CORE1_STACK: Stack<2048> = Stack::new();
 static mut RING_DATA: [i32; RING_CAP] = [0; RING_CAP];
 static RING_W: AtomicUsize = AtomicUsize::new(0);
 static RING_R: AtomicUsize = AtomicUsize::new(0);
+static IS_RECORDING: AtomicBool = AtomicBool::new(false);
+static IS_MUTED: AtomicBool = AtomicBool::new(false);
 
-// Exact linear gain in Q15 (32768 = 0 dB) for -10.0..=+40.0 dB in 0.5 dB steps (101 entries)
 #[rustfmt::skip]
 const DB_TO_Q15_HALF_DB: [i32; 101] = [
       10362,   10976,   11627,   12315,   13045,   13818,   14637,   15504,       16423,   17396,   18427,   19519,   20675,   21900,   23198,   24573,       26029,   27571,   29205,   30935,   32768,   34710,   36766,   38945,       41252,   43697,   46286,   49029,   51934,   55011,   58271,   61723,       65381,   69255,   73358,   77705,   82309,   87187,   92353,   97825,      103622,  109761,  116265,  123154,  130452,  138182,  146369,  155042,      164229,  173960,  184268,  195187,  206752,  219003,  231980,  245725,      260285,  275708,  292045,  309350,  327680,  347096,  367663,  389448,      412525,  436968,  462860,  490286,  519338,  550111,  582707,  617234,      653808,  692548,  733584,  777052,  823095,  871866,  923528,  978250,     1036215, 1097615, 1162653, 1231544, 1304518, 1381815, 1463693, 1550422,     1642290, 1739602, 1842680, 1951866, 2067521, 2190029, 2319797, 2457253,     2602855, 2757084, 2920451, 3093499, 3276800,
@@ -78,10 +84,9 @@ fn volume_to_q15(vol: Option<Volume>) -> i32 {
 async fn main(_spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
-    // INMP441 L/R -> GP2 (0 V = Left channel)
     let _lr = Output::new(p.PIN_2, Level::Low);
 
-    // PIO0 SM0: Philips I2S 32-bit stereo master receiver (64 SCK/frame)
+    // PIO0 SM0: Philips I2S 32-bit stereo master receiver
     let Pio {
         mut common,
         mut sm0,
@@ -131,7 +136,7 @@ async fn main(_spawner: Spawner) {
     sm0.restart();
     sm0.set_enable(true);
 
-    // Core 1 dedicated to zero-gap PIO RX reading (never preempted by USB)
+    // Core 1 dedicated to zero-gap PIO RX reading
     spawn_core1(
         p.CORE1,
         unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) },
@@ -143,7 +148,6 @@ async fn main(_spawner: Spawner) {
                 while rx.empty() {}
                 let _right = rx.pull();
 
-                // Word 0 = Left channel (WS = 0); shift left 1 for Philips I2S alignment
                 let s24 = ((left << 1) as i32) >> 8;
 
                 let w = RING_W.load(Ordering::Relaxed);
@@ -159,11 +163,20 @@ async fn main(_spawner: Spawner) {
         },
     );
 
-    // Core 0 dedicated to USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -10..+40 dB, 0.5 dB step, default 0 dB)
+    // PIO1 SM0: onboard WS2812 RGB LED on GP16
+    let Pio {
+        common: mut led_common,
+        sm0: led_sm0,
+        ..
+    } = Pio::new(p.PIO1, Irqs);
+    let ws_prog = PioWs2812Program::new(&mut led_common);
+    let mut ws2812 = PioWs2812::new(&mut led_common, led_sm0, p.PIN_16, p.DMA_CH0, Irqs, &ws_prog);
+
+    // Core 0: USB UAC 1.0 Microphone
     let driver = Driver::new(p.USB, Irqs);
-    let mut config = Config::new(0xCAFE, 0x4023);
+    let mut config = Config::new(0xCAFE, 0x4024);
     config.manufacturer = Some("DIY Audio");
-    config.product = Some("Memic v0.9.2");
+    config.product = Some("Memic v0.9.3 LED");
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -198,14 +211,18 @@ async fn main(_spawner: Spawner) {
     let usb_tx_fut = async {
         let mut packet = [0u8; MAX_PACKET_LEN];
         loop {
+            IS_RECORDING.store(false, Ordering::Relaxed);
             stream.wait_enabled().await;
-            // Start cleanly at latest write pointer
+            IS_RECORDING.store(true, Ordering::Relaxed);
             RING_R.store(RING_W.load(Ordering::Acquire), Ordering::Release);
             let mut primed = false;
             let mut fade_idx: u32 = 0;
 
             loop {
-                let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
+                let vol = control_monitor.volume(Channel::LeftFront);
+                let gain_q15 = volume_to_q15(vol);
+                IS_MUTED.store(matches!(vol, Some(Volume::Muted)), Ordering::Relaxed);
+
                 let w = RING_W.load(Ordering::Acquire);
                 let mut r = RING_R.load(Ordering::Relaxed);
                 let avail = w.wrapping_sub(r);
@@ -220,14 +237,12 @@ async fn main(_spawner: Spawner) {
                         }
                         SAMPLES_NOMINAL
                     }
+                } else if avail > RING_TARGET + DRIFT_BAND {
+                    SAMPLES_NOMINAL + 1
+                } else if avail < RING_TARGET.saturating_sub(DRIFT_BAND) {
+                    SAMPLES_NOMINAL - 1
                 } else {
-                    if avail > RING_TARGET + DRIFT_BAND {
-                        SAMPLES_NOMINAL + 1
-                    } else if avail < RING_TARGET.saturating_sub(DRIFT_BAND) {
-                        SAMPLES_NOMINAL - 1
-                    } else {
-                        SAMPLES_NOMINAL
-                    }
+                    SAMPLES_NOMINAL
                 };
 
                 if primed {
@@ -272,5 +287,24 @@ async fn main(_spawner: Spawner) {
         }
     };
 
-    join(usb.run(), usb_tx_fut).await;
+    // Soft status LED: dim cyan idle breathing, emerald green recording, warm red muted
+    let led_fut = async {
+        let mut step: u8 = 0;
+        loop {
+            let tri = if step < 128 { step } else { 255 - step };
+            let level = 2 + (tri / 12); // gentle 2..12 brightness (non-blinding)
+            let color = if IS_MUTED.load(Ordering::Relaxed) {
+                RGB8::new(level, 0, 0)
+            } else if IS_RECORDING.load(Ordering::Relaxed) {
+                RGB8::new(0, level, level / 4)
+            } else {
+                RGB8::new(0, level / 3, level)
+            };
+            ws2812.write_slice(&[color]).await;
+            step = step.wrapping_add(3);
+            Timer::after_millis(30).await;
+        }
+    };
+
+    join3(usb.run(), usb_tx_fut, led_fut).await;
 }
