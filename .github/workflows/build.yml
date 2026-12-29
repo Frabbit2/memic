@@ -44,7 +44,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-v6-
 
-      - name: Patch embassy-usb UAC1 volume range (-10..+40 dB, 0.5 dB step, default 0 dB)
+      - name: Patch embassy-usb UAC1 volume range (-8..+32 dB, 0.5 dB step, default 0 dB)
         run: |
           cargo fetch --locked || cargo fetch
           FUNC=$(find ~/.cargo/git/checkouts -path '*/embassy-usb/src/class/uac/device/function.rs' | head -n 1)
@@ -53,8 +53,8 @@ jobs:
           import sys, re
           p = sys.argv[1]
           s = open(p, 'r', encoding='utf-8').read()
-          s, n1 = re.subn(r'const MIN_VOLUME_DB: i16 = -?\d+;', 'const MIN_VOLUME_DB: i16 = -10;', s, count=1)
-          s, n2 = re.subn(r'const MAX_VOLUME_DB: i16 = -?\d+;', 'const MAX_VOLUME_DB: i16 = 40;', s, count=1)
+          s, n1 = re.subn(r'const MIN_VOLUME_DB: i16 = -?\d+;', 'const MIN_VOLUME_DB: i16 = -8;', s, count=1)
+          s, n2 = re.subn(r'const MAX_VOLUME_DB: i16 = -?\d+;', 'const MAX_VOLUME_DB: i16 = 32;', s, count=1)
           s = s.replace(
               'volume_8q8_db: [MAX_VOLUME_DB * VOLUME_STEPS_PER_DB; MAX_AUDIO_CHANNEL_COUNT],',
               'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],'
