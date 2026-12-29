@@ -4,7 +4,7 @@ version = "0.6.0"
 edition = "2024"
 
 [dependencies]
-embassy-executor = { git = "https://github.com/embassy-rs/embassy", rev = "210c6ec7637a74a717b65cba90e1673d2cafb401", features = ["arch-cortex-m", "executor-thread", "executor-interrupt"] }
+embassy-executor = { git = "https://github.com/embassy-rs/embassy", rev = "210c6ec7637a74a717b65cba90e1673d2cafb401", features = ["platform-cortex-m", "executor-thread", "executor-interrupt"] }
 embassy-futures = { git = "https://github.com/embassy-rs/embassy", rev = "210c6ec7637a74a717b65cba90e1673d2cafb401" }
 embassy-rp = { git = "https://github.com/embassy-rs/embassy", rev = "210c6ec7637a74a717b65cba90e1673d2cafb401", features = ["unstable-pac", "time-driver", "critical-section-impl", "rp2040", "executor-thread", "executor-interrupt"] }
 embassy-usb = { git = "https://github.com/embassy-rs/embassy", rev = "210c6ec7637a74a717b65cba90e1673d2cafb401" }
