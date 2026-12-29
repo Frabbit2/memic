@@ -40,9 +40,33 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-v2-${{ hashFiles('Cargo.toml') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-cargo-v2-
+
+      - name: Patch embassy-usb UAC1 volume range (-8..+32 dB, 0.5 dB step, default 0 dB)
+        run: |
+          cargo fetch --locked || cargo fetch
+          FUNC=$(find ~/.cargo/git/checkouts -path '*/embassy-usb/src/class/uac/device/function.rs' | head -n 1)
+          echo "Patching $FUNC"
+          python3 - "$FUNC" << 'EOF'
+          import sys
+          p = sys.argv[1]
+          s = open(p, 'r', encoding='utf-8').read()
+          repls = [
+              ('const MIN_VOLUME_DB: i16 = -100;', 'const MIN_VOLUME_DB: i16 = -8;'),
+              ('const MAX_VOLUME_DB: i16 = 0;', 'const MAX_VOLUME_DB: i16 = 32;'),
+              ('volume_8q8_db: [MAX_VOLUME_DB * VOLUME_STEPS_PER_DB; MAX_AUDIO_CHANNEL_COUNT],',
+               'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],'),
+              ('_ => VOLUME_STEPS_PER_DB,', '_ => VOLUME_STEPS_PER_DB / 2,'),
+          ]
+          for old, new in repls:
+              if new in s:
+                  continue
+              assert old in s, f'Pattern not found: {old}'
+              s = s.replace(old, new, 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          EOF
 
       - name: Build UF2
         run: |
