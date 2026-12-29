@@ -30,22 +30,22 @@
 
 ## 烧录
 
-1. 从 [Releases](../../releases) 下载 `memic-v0.2.0.uf2`。
+1. 从 [Releases](../../releases) 下载 `memic-v0.7.0.uf2`。
 2. 保持 USB 连接，**按住 `BOOT` → 短按 `RESET` → 松开 `BOOT`**（无复位键的开发板按住 `BOOT` 再插 USB）。
-3. 拖入 `RPI-RP2` 磁盘，自动重启并识别为 **`Memic`**。
+3. 拖入 `RPI-RP2` 磁盘，自动重启并识别为 **`Memic v0.7`**。
 
 ## 规格
 
 - **拾音**：`INMP441` 底部进音 **MEMS** 数字麦克风（`61 dBA` 信噪比 · `60 Hz – 15 kHz`）
-- **协议**：UAC2 免驱（Windows 10/11、macOS、Linux）
-- **音频**：单声道，`48 kHz / 24 位`（32 位容器高位对齐）
-- **链路**：默认 `0 dB` 原始 PCM 直传，开放系统音量滑块（`-8 ~ +32 dB`，`0.5 dB` 步进，防爆音限幅），无滤波 / 无降噪 / 无自动增益
+- **协议**：UAC 1.0 免驱（Windows 10/11、macOS、Linux）
+- **音频**：单声道，`48 kHz / 24 位`（32 位 I²S 容器高位对齐）
+- **链路**：默认 `0 dB` 原始 PCM 直传，开放系统音量滑块（`-8 ~ +32 dB`，`0.5 dB` 步进，24-bit 饱和限幅），无滤波 / 无降噪 / 无自动增益
 - **指示灯**：板载 `GP16` RGB 灯保持熄灭
-- **实现**：官方 `Pico SDK 2.1.1` + `TinyUSB` + 自写 `PIO` I²S（`src/i2s_in.pio`）
+- **实现**：Rust + `Embassy`（`embassy-rp` / `embassy-usb`）+ PIO & DMA I²S（`src/main.rs`）
 
 ## 编译
 
-复刻仓库后修改 `src/main.c`（引脚）或 `src/tusb_config.h`（采样率 / 位深）推送至 `main` 分支，GitHub Actions 自动编译并产出 `.uf2` 文件。
+复刻仓库后修改 `src/main.rs`（引脚 / 采样率 / 增益）推送至 `main` 分支，GitHub Actions 自动编译并产出 `.uf2` 文件。
 
 ## 开源协议
 
