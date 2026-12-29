@@ -32,9 +32,9 @@
 
 ## 烧录
 
-1. 从 [Releases](../../releases) 下载 `memic-v0.8.0.uf2`。
+1. 从 [Releases](../../releases) 下载 `memic-v0.9.0.uf2`。
 2. 保持 USB 连接，**按住 `BOOT` → 短按 `RESET` → 松开 `BOOT`**（无复位键的开发板按住 `BOOT` 再插 USB）。
-3. 拖入 `RPI-RP2` 磁盘，自动重启并识别为 **`Memic v0.8`**。
+3. 拖入 `RPI-RP2` 磁盘，自动重启并识别为 **`Memic v0.9`**。
 
 ## 规格
 
