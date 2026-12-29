@@ -4,22 +4,22 @@
 
   <!-- Section headers -->
   <text x="230" y="6" text-anchor="middle" font-size="14" font-weight="700" fill="#1f2328">RP2040 Pico mini（插针面/绿板背面朝上 · Type-C 朝上）</text>
-  <text x="720" y="6" text-anchor="middle" font-size="14" font-weight="700" fill="#1f2328">INMP441（插针面/金属壳面朝上）</text>
+  <text x="700" y="6" text-anchor="middle" font-size="14" font-weight="700" fill="#1f2328">INMP441（插针面/金属壳面朝上 · 竖放）</text>
 
   <!-- ===== WIRES (drawn behind pins for clean layering) ===== -->
   <g fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
-    <!-- 1. GND: Right#2 -> Top-Right GND -->
-    <path stroke="#24292f" d="M333,118 L430,118 L430,24 L772,24 L772,148"/>
-    <!-- 2. VDD -> 3V3: Right#3 -> Top-Mid VDD -->
-    <path stroke="#cf222e" d="M333,150 L452,150 L452,42 L720,42 L720,148"/>
-    <!-- 3. SD -> GP4: Left#5 -> Top-Left SD -->
-    <path stroke="#0969da" d="M127,214 L52,214 L52,60 L668,60 L668,148"/>
-    <!-- 4. L/R -> GP2: Left#3 -> Bottom-Right L/R -->
-    <path stroke="#6e7781" d="M127,150 L72,150 L72,418 L772,418 L772,296"/>
-    <!-- 5. SCK -> GP5: Left#6 -> Bottom-Left SCK -->
-    <path stroke="#1a7f37" d="M127,246 L92,246 L92,382 L668,382 L668,296"/>
-    <!-- 6. WS -> GP6: Left#7 -> Bottom-Mid WS -->
-    <path stroke="#bf8700" d="M127,278 L110,278 L110,400 L720,400 L720,296"/>
+    <!-- 1. GND: Pico Right#2 -> INMP441 Left-top GND (almost straight!) -->
+    <path stroke="#24292f" d="M333,128 L490,128 L490,170 L632,170"/>
+    <!-- 2. VDD -> 3V3: Pico Right#3 -> INMP441 Left-mid VDD -->
+    <path stroke="#cf222e" d="M333,160 L465,160 L465,222 L632,222"/>
+    <!-- 3. SD -> GP4: Pico Left#5 -> INMP441 Left-bot SD -->
+    <path stroke="#0969da" d="M127,224 L52,224 L52,380 L515,380 L515,274 L632,274"/>
+    <!-- 4. L/R -> GP2: Pico Left#3 -> INMP441 Right-top L/R -->
+    <path stroke="#6e7781" d="M127,160 L72,160 L72,38 L838,38 L838,170 L768,170"/>
+    <!-- 5. SCK -> GP5: Pico Left#6 -> INMP441 Right-bot SCK -->
+    <path stroke="#1a7f37" d="M127,256 L92,256 L92,400 L820,400 L820,274 L768,274"/>
+    <!-- 6. WS -> GP6: Pico Left#7 -> INMP441 Right-mid WS -->
+    <path stroke="#bf8700" d="M127,288 L110,288 L110,418 L858,418 L858,222 L768,222"/>
   </g>
 
   <!-- ===== LEFT BOARD: Pico mini (underside / pin-side UP, Type-C UP) ===== -->
@@ -79,38 +79,40 @@
     <text x="312" y="356" text-anchor="end" fill="#b7e4c7">GP14</text>
   </g>
 
-  <!-- ===== RIGHT BOARD: INMP441 (pin-side / metal-can side UP) ===== -->
-  <circle cx="720" cy="222" r="96" fill="#24292f" stroke="#57606a" stroke-width="3"/>
-  <circle cx="720" cy="222" r="86" fill="none" stroke="#c9b458" stroke-width="8" stroke-dasharray="110 155" transform="rotate(-122 720 222)"/>
-  <circle cx="720" cy="222" r="86" fill="none" stroke="#c9b458" stroke-width="8" stroke-dasharray="110 155" transform="rotate(58 720 222)"/>
+  <!-- ===== RIGHT BOARD: INMP441 (pin-side / metal-can side UP, VERTICAL) ===== -->
+  <circle cx="700" cy="222" r="98" fill="#24292f" stroke="#57606a" stroke-width="3"/>
+  <!-- Gold arc pads along left & right edges -->
+  <circle cx="700" cy="222" r="88" fill="none" stroke="#c9b458" stroke-width="8" stroke-dasharray="110 165" transform="rotate(-36 700 222)"/>
+  <circle cx="700" cy="222" r="88" fill="none" stroke="#c9b458" stroke-width="8" stroke-dasharray="110 165" transform="rotate(144 700 222)"/>
   <!-- Silver MEMS metal can -->
-  <rect x="692" y="206" width="56" height="34" rx="5" fill="#d0d7de" stroke="#8c959f" stroke-width="2"/>
-  <text x="720" y="227" text-anchor="middle" font-size="9.5" font-weight="700" fill="#24292f">MEMS 金属壳</text>
+  <rect x="683" y="194" width="34" height="56" rx="5" fill="#d0d7de" stroke="#8c959f" stroke-width="2"/>
+  <text x="700" y="218" text-anchor="middle" font-size="8.5" font-weight="700" fill="#24292f">MEMS</text>
+  <text x="700" y="232" text-anchor="middle" font-size="8.5" font-weight="700" fill="#24292f">金属壳</text>
 
-  <!-- Top row (pin-side view, mirrored horizontally from silkscreen: SD | VDD | GND) -->
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">
-    <circle cx="668" cy="158" r="10" fill="#0969da" stroke="#b6e3ff" stroke-width="2.5"/>
-    <text x="668" y="185" text-anchor="middle" fill="#79c0ff">SD</text>
-    <circle cx="720" cy="158" r="10" fill="#cf222e" stroke="#ffd8d3" stroke-width="2.5"/>
-    <text x="720" y="185" text-anchor="middle" fill="#ffaba8">VDD</text>
-    <circle cx="772" cy="158" r="10" fill="#24292f" stroke="#d0d7de" stroke-width="2.5"/>
-    <text x="772" y="185" text-anchor="middle" fill="#ffffff">GND</text>
+  <!-- Left column (pin-side view, top -> bottom: GND | VDD | SD) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">
+    <circle cx="638" cy="170" r="10" fill="#24292f" stroke="#d0d7de" stroke-width="2.5"/>
+    <text x="654" y="174" text-anchor="start" fill="#ffffff">GND</text>
+    <circle cx="638" cy="222" r="10" fill="#cf222e" stroke="#ffd8d3" stroke-width="2.5"/>
+    <text x="654" y="226" text-anchor="start" fill="#ffaba8">VDD</text>
+    <circle cx="638" cy="274" r="10" fill="#0969da" stroke="#b6e3ff" stroke-width="2.5"/>
+    <text x="654" y="278" text-anchor="start" fill="#79c0ff">SD</text>
   </g>
-  <rect x="626" y="96" width="188" height="20" rx="10" fill="#ffffff" stroke="#d8dee4" stroke-width="1"/>
-  <text x="720" y="110" text-anchor="middle" font-size="11" fill="#57606a">上排（背面丝印：GND VDD SD）</text>
 
-  <!-- Bottom row (pin-side view, mirrored horizontally from silkscreen: SCK | WS | L/R) -->
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">
-    <circle cx="668" cy="286" r="10" fill="#1a7f37" stroke="#aff5b4" stroke-width="2.5"/>
-    <text x="668" y="269" text-anchor="middle" fill="#7ee787">SCK</text>
-    <circle cx="720" cy="286" r="10" fill="#bf8700" stroke="#fff8c5" stroke-width="2.5"/>
-    <text x="720" y="269" text-anchor="middle" fill="#f2cc60">WS</text>
-    <circle cx="772" cy="286" r="10" fill="#6e7781" stroke="#e6edf3" stroke-width="2.5"/>
-    <text x="772" y="269" text-anchor="middle" fill="#d0d7de">L/R</text>
+  <!-- Right column (pin-side view, top -> bottom: L/R | WS | SCK) -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">
+    <circle cx="762" cy="170" r="10" fill="#6e7781" stroke="#e6edf3" stroke-width="2.5"/>
+    <text x="746" y="174" text-anchor="end" fill="#d0d7de">L/R</text>
+    <circle cx="762" cy="222" r="10" fill="#bf8700" stroke="#fff8c5" stroke-width="2.5"/>
+    <text x="746" y="226" text-anchor="end" fill="#f2cc60">WS</text>
+    <circle cx="762" cy="274" r="10" fill="#1a7f37" stroke="#aff5b4" stroke-width="2.5"/>
+    <text x="746" y="278" text-anchor="end" fill="#7ee787">SCK</text>
   </g>
-  <rect x="624" y="330" width="192" height="20" rx="10" fill="#ffffff" stroke="#d8dee4" stroke-width="1"/>
-  <text x="720" y="344" text-anchor="middle" font-size="11" fill="#57606a">下排（背面丝印：L/R WS SCK）</text>
+
+  <!-- Bottom labels for INMP441 -->
+  <rect x="590" y="338" width="220" height="20" rx="10" fill="#ffffff" stroke="#d8dee4" stroke-width="1"/>
+  <text x="700" y="352" text-anchor="middle" font-size="11" fill="#57606a">左列 GND/VDD/SD · 右列 L/R/WS/SCK</text>
 
   <!-- Bottom tip -->
-  <text x="460" y="440" text-anchor="middle" font-size="11" fill="#57606a">两块板子均按「插针朝向自己」绘制，直接照着插即可，无需在脑中翻面 · VDD 严禁接 5V</text>
+  <text x="460" y="440" text-anchor="middle" font-size="11" fill="#57606a">两块板子均按「插针朝向自己」绘制，直接照着插即可，无需翻面 · VDD 严禁接 5V</text>
 </svg>
