@@ -9,7 +9,7 @@ use embassy_rp::uid::uid_hex;
 use embassy_rp::usb::{Driver, InterruptHandler};
 use embassy_usb::class::uac::device::source::{self, AudioSource, State};
 use embassy_usb::class::uac::device::{Channel, SampleWidth};
-use embassy_usb::driver::Endpoint as _;
+use embassy_usb::driver::{Endpoint as _, EndpointIn as _};
 use embassy_usb::{Builder, Config};
 use panic_halt as _;
 
@@ -39,7 +39,7 @@ async fn main(_spawner: Spawner) {
     let mut config_descriptor = [0u8; 256];
     let mut bos_descriptor = [0u8; 64];
     let mut control_buf = [0u8; 64];
-    let mut state = State::<2>::new();
+    let mut state = State::new();
 
     let mut builder = Builder::new(
         driver,
