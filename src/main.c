@@ -19,7 +19,8 @@
 #define PIN_I2S_SCK     5   // GP5 (Right #6) -> INMP441 SCK (BCLK)
                             // GP6 (Right #7) -> INMP441 WS  (LRCLK = SCK + 1)
 
-#define SAMPLE_RATE     CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE
+#define SAMPLE_RATE         CFG_TUD_AUDIO_FUNC_1_SAMPLE_RATE
+#define SAMPLES_PER_FRAME   (SAMPLE_RATE / 1000)    // 48 samples / 1 ms USB frame
 
 //--------------------------------------------------------------------+
 // Audio state (default 0 dB bit-exact raw PCM; host slider -8..+32 dB)
@@ -55,45 +56,50 @@ static void update_gain(void) {
 static PIO  i2s_pio = pio0;
 static uint i2s_sm  = 0;
 
-// Small staging buffer for USB TX (1 ms nominal = 48 samples, allow up to 64)
-static int32_t pcm_tx_buf[64];
+// Lock-free single-core ring buffer (power of 2 size)
+#define RING_SIZE       512u
+#define RING_MASK       (RING_SIZE - 1u)
+static int32_t  pcm_ring[RING_SIZE];
+static uint32_t ring_w = 0;
+static uint32_t ring_r = 0;
 
-//--------------------------------------------------------------------+
-// Audio task: drain PIO RX FIFO (Left channel only), push raw 24-bit
-// MSB-aligned sample inside 32-bit slot to TinyUSB IN endpoint.
-//--------------------------------------------------------------------+
-static void audio_task(void) {
+static int32_t  frame_buf[SAMPLES_PER_FRAME];   // 48 * 4 = 192 bytes exact
+
+static inline uint32_t ring_count(void) {
+    return (ring_w - ring_r) & RING_MASK;
+}
+
+static void drain_i2s_task(void) {
     static uint32_t word_idx = 0;
-    size_t tx_count = 0;
 
     while (!pio_sm_is_rx_fifo_empty(i2s_pio, i2s_sm)) {
         uint32_t raw = pio_sm_get(i2s_pio, i2s_sm);
         // Word 0 pushed by i2s_in.pio is Right; Word 1 is Left; alternates forever.
         if ((word_idx & 1u) == 1u) {
+            int32_t sample;
             if (mute[0] || mute[1]) {
-                pcm_tx_buf[tx_count++] = 0;
+                sample = 0;
             } else if (gain_q12 == GAIN_Q12_UNITY) {
-                // Default 0 dB: bit-exact raw 24-bit MSB-aligned pass-through
-                pcm_tx_buf[tx_count++] = (int32_t)(raw & 0xFFFFFF00u);
+                sample = (int32_t)(raw & 0xFFFFFF00u);
             } else {
-                // Apply host volume slider gain with 24-bit saturation guard
                 int32_t s24 = (int32_t)(raw & 0xFFFFFF00u) >> 8;
                 int64_t scaled = ((int64_t)s24 * (int64_t)gain_q12) >> 12;
                 if (scaled >  8388607) scaled =  8388607;
                 if (scaled < -8388608) scaled = -8388608;
-                pcm_tx_buf[tx_count++] = (int32_t)((uint32_t)scaled << 8);
+                sample = (int32_t)((uint32_t)scaled << 8);
             }
 
-            if (tx_count == 64) {
-                tud_audio_write(pcm_tx_buf, (uint16_t)(tx_count * sizeof(int32_t)));
-                tx_count = 0;
+            if (ring_count() < RING_MASK) {
+                pcm_ring[ring_w & RING_MASK] = sample;
+                ring_w++;
+            } else {
+                // Drop oldest sample to stay low-latency
+                ring_r++;
+                pcm_ring[ring_w & RING_MASK] = sample;
+                ring_w++;
             }
         }
         word_idx++;
-    }
-
-    if (tx_count > 0) {
-        tud_audio_write(pcm_tx_buf, (uint16_t)(tx_count * sizeof(int32_t)));
     }
 }
 
@@ -105,6 +111,9 @@ int main(void) {
     gpio_init(PIN_I2S_LR);
     gpio_set_dir(PIN_I2S_LR, GPIO_OUT);
     gpio_put(PIN_I2S_LR, 0);
+
+    // Keep SD cleanly pulled low when no microphone is connected
+    gpio_pull_down(PIN_I2S_SD);
 
     // 2. Initialize USB audio control state
     sampFreq = SAMPLE_RATE;
@@ -135,7 +144,7 @@ int main(void) {
 
     while (1) {
         tud_task();
-        audio_task();
+        drain_i2s_task();
     }
 }
 
@@ -268,11 +277,24 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
     return false;
 }
 
+// Called once per 1 ms USB frame when host is streaming (alt setting 1).
+// Always writes exact 192 bytes (48 samples * 4 bytes) <= EP_IN_SZ_MAX (196).
 bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t itf, uint8_t ep_in, uint8_t cur_alt_setting) {
     (void)rhport;
     (void)itf;
     (void)ep_in;
     (void)cur_alt_setting;
+
+    for (uint32_t i = 0; i < SAMPLES_PER_FRAME; i++) {
+        if (ring_count() > 0) {
+            frame_buf[i] = pcm_ring[ring_r & RING_MASK];
+            ring_r++;
+        } else {
+            frame_buf[i] = 0;
+        }
+    }
+
+    tud_audio_write(frame_buf, (uint16_t)(SAMPLES_PER_FRAME * sizeof(int32_t)));
     return true;
 }
 
