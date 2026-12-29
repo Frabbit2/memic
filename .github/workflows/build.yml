@@ -40,9 +40,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-v6-${{ hashFiles('Cargo.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-v6-
+          key: ${{ runner.os }}-cargo-v7-m8p32-${{ hashFiles('Cargo.toml') }}
 
       - name: Patch embassy-usb UAC1 volume range (-8..+32 dB, 0.5 dB step, default 0 dB)
         run: |
@@ -68,6 +66,7 @@ jobs:
           assert 'volume_8q8_db: [0; MAX_AUDIO_CHANNEL_COUNT],' in s, 'default 0 dB patch missing'
           open(p, 'w', encoding='utf-8').write(s)
           EOF
+          grep -nE "MIN_VOLUME_DB|MAX_VOLUME_DB|volume_8q8_db: \[0;|VOLUME_STEPS_PER_DB / 2" "$FUNC"
 
       - name: Build UF2 (no LED & LED variants)
         run: |
