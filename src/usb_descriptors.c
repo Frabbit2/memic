@@ -2,6 +2,9 @@
 #include "bsp/board_api.h"
 #include "tusb.h"
 
+#define AUDIO_SUBCLASS_CONTROL   0x01
+#define AUDIO_SUBCLASS_STREAMING 0x02
+
 // Pure single-function UAC 1.0 device (loads Windows native usbaudio.sys, not usbccgp/usbaudio2)
 tusb_desc_device_t const desc_device = {
     .bLength            = sizeof(tusb_desc_device_t),
