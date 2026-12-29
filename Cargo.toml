@@ -1,6 +1,6 @@
 [package]
 name = "memic"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 
 [dependencies]
@@ -13,6 +13,7 @@ embassy-time = { git = "https://github.com/embassy-rs/embassy", rev = "210c6ec76
 cortex-m = "0.7.6"
 cortex-m-rt = "0.7.0"
 critical-section = "1.1"
+heapless = "0.9"
 panic-halt = "1.0.0"
 
 [profile.release]
