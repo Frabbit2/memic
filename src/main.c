@@ -17,7 +17,7 @@ static const tusb_desc_endpoint_t s_ep_desc = {
     .bLength          = 7,
     .bDescriptorType  = TUSB_DESC_ENDPOINT,
     .bEndpointAddress = EP_AUDIO_IN,
-    .bmAttributes     = { .xfer = TUSB_XFER_ISOCHRONOUS, .sync = TUSB_ISO_EP_ATT_SYNCHRONOUS, .usage = TUSB_ISO_EP_ATT_DATA },
+    .bmAttributes     = { .xfer = TUSB_XFER_ISOCHRONOUS, .sync = 3 /* Synchronous */, .usage = 0 /* Data */ },
     .wMaxPacketSize   = AUDIO_PKT_BYTES,
     .bInterval        = 1,
 };
@@ -94,7 +94,6 @@ static bool uac1_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_req
         return tud_control_status(rhport, request);
     }
 
-    // Acknowledge standard GET_INTERFACE if queried
     if (request->bmRequestType_bit.type == TUSB_REQ_TYPE_STANDARD &&
         request->bmRequestType_bit.recipient == TUSB_REQ_RCPT_INTERFACE &&
         request->bRequest == TUSB_REQ_GET_INTERFACE &&
