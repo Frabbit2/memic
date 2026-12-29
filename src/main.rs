@@ -1,14 +1,14 @@
 #![no_std]
 #![no_main]
 
-use core::cell::RefCell;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use embassy_executor::Spawner;
-use embassy_futures::join::join3;
+use embassy_futures::join::join;
 use embassy_rp::bind_interrupts;
-use embassy_rp::dma::{self, Channel as DmaChannel};
 use embassy_rp::gpio::{Level, Output, Pull};
-use embassy_rp::peripherals::{DMA_CH0, PIO0, USB};
+use embassy_rp::multicore::{Stack, spawn_core1};
+use embassy_rp::peripherals::{PIO0, USB};
 use embassy_rp::pio::{
     Config as PioConfig, Direction, FifoJoin, InterruptHandler as PioIrq, Pio, ShiftConfig,
     ShiftDirection,
@@ -16,8 +16,6 @@ use embassy_rp::pio::{
 use embassy_rp::pio_programs::clock_divider::calculate_pio_clock_divider_x256;
 use embassy_rp::uid::uid_hex;
 use embassy_rp::usb::{Driver, InterruptHandler as UsbIrq};
-use embassy_sync::blocking_mutex::Mutex;
-use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_usb::class::uac::device::source::{self, AudioSource, FeatureUnitControls, State};
 use embassy_usb::class::uac::device::{Channel, SampleWidth, Volume};
 use embassy_usb::driver::{Endpoint as _, EndpointIn as _};
@@ -27,7 +25,6 @@ use panic_halt as _;
 bind_interrupts!(struct Irqs {
     USBCTRL_IRQ => UsbIrq<USB>;
     PIO0_IRQ_0  => PioIrq<PIO0>;
-    DMA_IRQ_0   => dma::InterruptHandler<DMA_CH0>;
 });
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -35,68 +32,29 @@ const RATES: [u32; 1] = [SAMPLE_RATE_HZ];
 const CHANNELS: [Channel; 1] = [Channel::LeftFront];
 const WIDTH: SampleWidth = SampleWidth::Width3Byte;
 const SAMPLES_NOMINAL: usize = SAMPLE_RATE_HZ as usize / 1000; // 48
-const SAMPLES_MAX: usize = SAMPLES_NOMINAL + 1;                // 49 (UAC1 async slack)
+const SAMPLES_MAX: usize = SAMPLES_NOMINAL + 1;                // 49
 const MAX_PACKET_LEN: usize = SAMPLES_MAX * (WIDTH as usize);  // 147 bytes
-const DMA_WORDS: usize = SAMPLES_NOMINAL * 2;                  // 96 words (48 L+R pairs)
 
-const RING_CAP: usize = 1024; // ~21 ms ring buffer (power of 2)
+// Lock-free SPSC ring buffer between Core 1 (PIO reader) and Core 0 (USB TX)
+const RING_CAP: usize = 2048; // ~42.7 ms
 const RING_MASK: usize = RING_CAP - 1;
-const RING_TARGET: usize = 256; // ~5.3 ms target fill
+const RING_TARGET: usize = 480; // 10 ms target fill
+const DRIFT_BAND: usize = 192;  // +/- 4 ms hysteresis before adjusting packet size
+const FADE_SAMPLES: u32 = 480;  // 10 ms gentle fade-in on recording start
 
 const S24_MIN: i64 = -(1 << 23);
 const S24_MAX: i64 = (1 << 23) - 1;
+
+static mut CORE1_STACK: Stack<2048> = Stack::new();
+static mut RING_DATA: [i32; RING_CAP] = [0; RING_CAP];
+static RING_W: AtomicUsize = AtomicUsize::new(0);
+static RING_R: AtomicUsize = AtomicUsize::new(0);
 
 // Exact linear gain in Q15 (32768 = 0 dB) for -10.0..=+40.0 dB in 0.5 dB steps (101 entries)
 #[rustfmt::skip]
 const DB_TO_Q15_HALF_DB: [i32; 101] = [
       10362,   10976,   11627,   12315,   13045,   13818,   14637,   15504,       16423,   17396,   18427,   19519,   20675,   21900,   23198,   24573,       26029,   27571,   29205,   30935,   32768,   34710,   36766,   38945,       41252,   43697,   46286,   49029,   51934,   55011,   58271,   61723,       65381,   69255,   73358,   77705,   82309,   87187,   92353,   97825,      103622,  109761,  116265,  123154,  130452,  138182,  146369,  155042,      164229,  173960,  184268,  195187,  206752,  219003,  231980,  245725,      260285,  275708,  292045,  309350,  327680,  347096,  367663,  389448,      412525,  436968,  462860,  490286,  519338,  550111,  582707,  617234,      653808,  692548,  733584,  777052,  823095,  871866,  923528,  978250,     1036215, 1097615, 1162653, 1231544, 1304518, 1381815, 1463693, 1550422,     1642290, 1739602, 1842680, 1951866, 2067521, 2190029, 2319797, 2457253,     2602855, 2757084, 2920451, 3093499, 3276800,
 ];
-
-struct RingBuf {
-    data: [i32; RING_CAP],
-    r: usize,
-    w: usize,
-}
-
-impl RingBuf {
-    const fn new() -> Self {
-        Self {
-            data: [0; RING_CAP],
-            r: 0,
-            w: 0,
-        }
-    }
-
-    #[inline(always)]
-    fn len(&self) -> usize {
-        self.w.wrapping_sub(self.r)
-    }
-
-    #[inline(always)]
-    fn clear(&mut self) {
-        self.r = 0;
-        self.w = 0;
-    }
-
-    #[inline(always)]
-    fn push(&mut self, s: i32) {
-        if self.len() >= RING_CAP {
-            self.r = self.r.wrapping_add(1);
-        }
-        self.data[self.w & RING_MASK] = s;
-        self.w = self.w.wrapping_add(1);
-    }
-
-    #[inline(always)]
-    fn pop(&mut self) -> i32 {
-        if self.len() == 0 {
-            return 0;
-        }
-        let s = self.data[self.r & RING_MASK];
-        self.r = self.r.wrapping_add(1);
-        s
-    }
-}
 
 #[inline(always)]
 fn volume_to_q15(vol: Option<Volume>) -> i32 {
@@ -124,9 +82,6 @@ async fn main(_spawner: Spawner) {
     let _lr = Output::new(p.PIN_2, Level::Low);
 
     // PIO0 SM0: Philips I2S 32-bit stereo master receiver (64 SCK/frame)
-    //   IN_PIN    = GP4 (SD)
-    //   SIDESET 0 = GP5 (SCK)
-    //   SIDESET 1 = GP6 (WS, strictly SCK + 1)
     let Pio {
         mut common,
         mut sm0,
@@ -173,17 +128,42 @@ async fn main(_spawner: Spawner) {
     sm0.set_config(&pio_cfg);
     sm0.set_pin_dirs(Direction::In, &[&pin_sd]);
     sm0.set_pin_dirs(Direction::Out, &[&pin_sck, &pin_ws]);
-
     sm0.restart();
     sm0.set_enable(true);
 
-    let mut dma = DmaChannel::new(p.DMA_CH0, Irqs);
+    // Core 1 dedicated to zero-gap PIO RX reading (never preempted by USB)
+    spawn_core1(
+        p.CORE1,
+        unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) },
+        move || {
+            let rx = sm0.rx();
+            loop {
+                while rx.empty() {}
+                let left = rx.pull();
+                while rx.empty() {}
+                let _right = rx.pull();
 
-    // USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -10..+40 dB, 0.5 dB step = 100 Windows ticks, default 0 dB)
+                // Word 0 = Left channel (WS = 0); shift left 1 for Philips I2S alignment
+                let s24 = ((left << 1) as i32) >> 8;
+
+                let w = RING_W.load(Ordering::Relaxed);
+                let r = RING_R.load(Ordering::Acquire);
+                if w.wrapping_sub(r) < RING_CAP {
+                    unsafe {
+                        let ptr = core::ptr::addr_of_mut!(RING_DATA) as *mut i32;
+                        ptr.add(w & RING_MASK).write(s24);
+                    }
+                    RING_W.store(w.wrapping_add(1), Ordering::Release);
+                }
+            }
+        },
+    );
+
+    // Core 0 dedicated to USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -10..+40 dB, 0.5 dB step, default 0 dB)
     let driver = Driver::new(p.USB, Irqs);
-    let mut config = Config::new(0xCAFE, 0x4022);
+    let mut config = Config::new(0xCAFE, 0x4023);
     config.manufacturer = Some("DIY Audio");
-    config.product = Some("Memic v0.9.1");
+    config.product = Some("Memic v0.9.2");
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -214,71 +194,76 @@ async fn main(_spawner: Spawner) {
     } = AudioSource::new(&mut builder, &mut state, uac_config);
 
     let mut usb = builder.build();
-    let ring: Mutex<NoopRawMutex, RefCell<RingBuf>> = Mutex::new(RefCell::new(RingBuf::new()));
 
-    // Task 1: continuous DMA capture -> ring buffer (never blocked by USB)
-    let dma_fut = async {
-        let mut dma_buf = [0u32; DMA_WORDS];
-        loop {
-            sm0.rx().dma_pull(&mut dma, &mut dma_buf, false).await;
-            ring.lock(|r| {
-                let mut r = r.borrow_mut();
-                for i in 0..SAMPLES_NOMINAL {
-                    let s24 = ((dma_buf[i * 2] << 1) as i32) >> 8;
-                    r.push(s24);
-                }
-            });
-        }
-    };
-
-    // Task 2: USB isochronous TX <- ring buffer (adaptive 47/48/49 samples for clock drift)
     let usb_tx_fut = async {
         let mut packet = [0u8; MAX_PACKET_LEN];
         loop {
             stream.wait_enabled().await;
-            ring.lock(|r| r.borrow_mut().clear());
+            // Start cleanly at latest write pointer
+            RING_R.store(RING_W.load(Ordering::Acquire), Ordering::Release);
             let mut primed = false;
+            let mut fade_idx: u32 = 0;
+
             loop {
                 let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
-                let n_samples = ring.lock(|r| {
-                    let mut r = r.borrow_mut();
-                    let avail = r.len();
-                    if !primed {
-                        if avail >= RING_TARGET {
-                            primed = true;
-                        } else {
-                            for b in &mut packet[..SAMPLES_NOMINAL * 3] {
-                                *b = 0;
-                            }
-                            return SAMPLES_NOMINAL;
-                        }
-                    }
+                let w = RING_W.load(Ordering::Acquire);
+                let mut r = RING_R.load(Ordering::Relaxed);
+                let avail = w.wrapping_sub(r);
 
-                    let count = if avail > RING_TARGET + 96 {
+                let n_samples = if !primed {
+                    if avail >= RING_TARGET {
+                        primed = true;
+                        SAMPLES_NOMINAL
+                    } else {
+                        for b in &mut packet[..SAMPLES_NOMINAL * 3] {
+                            *b = 0;
+                        }
+                        SAMPLES_NOMINAL
+                    }
+                } else {
+                    if avail > RING_TARGET + DRIFT_BAND {
                         SAMPLES_NOMINAL + 1
-                    } else if avail < RING_TARGET.saturating_sub(96) {
+                    } else if avail < RING_TARGET.saturating_sub(DRIFT_BAND) {
                         SAMPLES_NOMINAL - 1
                     } else {
                         SAMPLES_NOMINAL
-                    };
+                    }
+                };
 
-                    for i in 0..count {
-                        let s24 = r.pop();
-                        let scaled = if gain_q15 == 32768 {
+                if primed {
+                    for i in 0..n_samples {
+                        let s24 = if w.wrapping_sub(r) > 0 {
+                            let s = unsafe {
+                                let ptr = core::ptr::addr_of!(RING_DATA) as *const i32;
+                                ptr.add(r & RING_MASK).read()
+                            };
+                            r = r.wrapping_add(1);
+                            s
+                        } else {
+                            0
+                        };
+
+                        let mut scaled = if gain_q15 == 32768 {
                             s24
                         } else if gain_q15 == 0 {
                             0
                         } else {
                             ((s24 as i64 * gain_q15 as i64) >> 15).clamp(S24_MIN, S24_MAX) as i32
                         };
+
+                        if fade_idx < FADE_SAMPLES {
+                            scaled = ((scaled as i64 * fade_idx as i64) / FADE_SAMPLES as i64) as i32;
+                            fade_idx += 1;
+                        }
+
                         let b = scaled.to_le_bytes();
                         let off = i * 3;
                         packet[off] = b[0];
                         packet[off + 1] = b[1];
                         packet[off + 2] = b[2];
                     }
-                    count
-                });
+                    RING_R.store(r, Ordering::Release);
+                }
 
                 if stream.write_transfer(&packet[..n_samples * 3], false).await.is_err() {
                     break;
@@ -287,5 +272,5 @@ async fn main(_spawner: Spawner) {
         }
     };
 
-    join3(usb.run(), dma_fut, usb_tx_fut).await;
+    join(usb.run(), usb_tx_fut).await;
 }
