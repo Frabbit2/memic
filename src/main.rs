@@ -1,8 +1,10 @@
 #![no_std]
 #![no_main]
 
+use core::cell::RefCell;
+
 use embassy_executor::Spawner;
-use embassy_futures::join::join;
+use embassy_futures::join::join3;
 use embassy_rp::bind_interrupts;
 use embassy_rp::dma::{self, Channel as DmaChannel};
 use embassy_rp::gpio::{Level, Output, Pull};
@@ -14,6 +16,8 @@ use embassy_rp::pio::{
 use embassy_rp::pio_programs::clock_divider::calculate_pio_clock_divider_x256;
 use embassy_rp::uid::uid_hex;
 use embassy_rp::usb::{Driver, InterruptHandler as UsbIrq};
+use embassy_sync::blocking_mutex::Mutex;
+use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_usb::class::uac::device::source::{self, AudioSource, FeatureUnitControls, State};
 use embassy_usb::class::uac::device::{Channel, SampleWidth, Volume};
 use embassy_usb::driver::{Endpoint as _, EndpointIn as _};
@@ -30,9 +34,14 @@ const SAMPLE_RATE_HZ: u32 = 48_000;
 const RATES: [u32; 1] = [SAMPLE_RATE_HZ];
 const CHANNELS: [Channel; 1] = [Channel::LeftFront];
 const WIDTH: SampleWidth = SampleWidth::Width3Byte;
-const SAMPLES_PER_PKT: usize = SAMPLE_RATE_HZ as usize / 1000; // 48
-const PACKET_LEN: usize = SAMPLES_PER_PKT * (WIDTH as usize);  // 144 bytes
-const DMA_WORDS: usize = SAMPLES_PER_PKT * 2;                  // 96 words (48 L+R pairs)
+const SAMPLES_NOMINAL: usize = SAMPLE_RATE_HZ as usize / 1000; // 48
+const SAMPLES_MAX: usize = SAMPLES_NOMINAL + 1;                // 49 (UAC1 async slack)
+const MAX_PACKET_LEN: usize = SAMPLES_MAX * (WIDTH as usize);  // 147 bytes
+const DMA_WORDS: usize = SAMPLES_NOMINAL * 2;                  // 96 words (48 L+R pairs)
+
+const RING_CAP: usize = 1024; // ~21 ms ring buffer (power of 2)
+const RING_MASK: usize = RING_CAP - 1;
+const RING_TARGET: usize = 256; // ~5.3 ms target fill
 
 const S24_MIN: i64 = -(1 << 23);
 const S24_MAX: i64 = (1 << 23) - 1;
@@ -42,6 +51,52 @@ const S24_MAX: i64 = (1 << 23) - 1;
 const DB_TO_Q15_1DB: [i32; 41] = [
       13045,   14637,   16423,   18427,   20675,   23198,   26029,   29205,       32768,   36766,   41252,   46286,   51934,   58271,   65381,   73358,       82309,   92353,  103622,  116265,  130452,  146369,  164229,  184268,      206752,  231980,  260285,  292045,  327680,  367663,  412525,  462860,      519338,  582707,  653808,  733584,  823095,  923528, 1036215, 1162653,     1304518,
 ];
+
+struct RingBuf {
+    data: [i32; RING_CAP],
+    r: usize,
+    w: usize,
+}
+
+impl RingBuf {
+    const fn new() -> Self {
+        Self {
+            data: [0; RING_CAP],
+            r: 0,
+            w: 0,
+        }
+    }
+
+    #[inline(always)]
+    fn len(&self) -> usize {
+        self.w.wrapping_sub(self.r)
+    }
+
+    #[inline(always)]
+    fn clear(&mut self) {
+        self.r = 0;
+        self.w = 0;
+    }
+
+    #[inline(always)]
+    fn push(&mut self, s: i32) {
+        if self.len() >= RING_CAP {
+            self.r = self.r.wrapping_add(1);
+        }
+        self.data[self.w & RING_MASK] = s;
+        self.w = self.w.wrapping_add(1);
+    }
+
+    #[inline(always)]
+    fn pop(&mut self) -> i32 {
+        if self.len() == 0 {
+            return 0;
+        }
+        let s = self.data[self.r & RING_MASK];
+        self.r = self.r.wrapping_add(1);
+        s
+    }
+}
 
 #[inline(always)]
 fn volume_to_q15(vol: Option<Volume>) -> i32 {
@@ -81,7 +136,6 @@ async fn main(_spawner: Spawner) {
     let prg = embassy_rp::pio::program::pio_asm!(
         ".side_set 2",
         ".wrap_target",
-        // Word 0 (Left, WS=0): 32 bits -> autopushes at L32 into dma_buf[even]
         "    in pins, 1          side 0b01",
         "    set x, 29           side 0b00",
         "left_loop:",
@@ -89,7 +143,6 @@ async fn main(_spawner: Spawner) {
         "    jmp x-- left_loop   side 0b00",
         "    in pins, 1          side 0b01",
         "    set x, 29           side 0b10",
-        // Word 1 (Right, WS=1): 32 bits -> autopushes at R32 into dma_buf[odd]
         "    in pins, 1          side 0b11",
         "    nop                 side 0b10",
         "right_loop:",
@@ -121,13 +174,17 @@ async fn main(_spawner: Spawner) {
     sm0.set_pin_dirs(Direction::In, &[&pin_sd]);
     sm0.set_pin_dirs(Direction::Out, &[&pin_sck, &pin_ws]);
 
+    // Start PIO once and keep it running continuously so INMP441 stays warm & aligned
+    sm0.restart();
+    sm0.set_enable(true);
+
     let mut dma = DmaChannel::new(p.DMA_CH0, Irqs);
 
     // USB UAC 1.0 Microphone (48 kHz / 24-bit mono, -8..+32 dB, 1 dB step, default 0 dB)
     let driver = Driver::new(p.USB, Irqs);
-    let mut config = Config::new(0xCAFE, 0x4020);
+    let mut config = Config::new(0xCAFE, 0x4021);
     config.manufacturer = Some("DIY Audio");
-    config.product = Some("Memic v0.8");
+    config.product = Some("Memic v0.9");
     config.serial_number = Some(uid_hex());
     config.max_power = 100;
     config.max_packet_size_0 = 64;
@@ -158,41 +215,81 @@ async fn main(_spawner: Spawner) {
     } = AudioSource::new(&mut builder, &mut state, uac_config);
 
     let mut usb = builder.build();
+    let ring: Mutex<NoopRawMutex, RefCell<RingBuf>> = Mutex::new(RefCell::new(RingBuf::new()));
 
-    let mic_fut = async {
+    // Task 1: continuous DMA capture -> ring buffer (never blocked by USB)
+    let dma_fut = async {
         let mut dma_buf = [0u32; DMA_WORDS];
-        let mut packet = [0u8; PACKET_LEN];
         loop {
-            sm0.set_enable(false);
-            stream.wait_enabled().await;
-            sm0.restart();
-            sm0.set_enable(true);
-            loop {
-                sm0.rx().dma_pull(&mut dma, &mut dma_buf, false).await;
-
-                let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
-                for i in 0..SAMPLES_PER_PKT {
+            sm0.rx().dma_pull(&mut dma, &mut dma_buf, false).await;
+            ring.lock(|r| {
+                let mut r = r.borrow_mut();
+                for i in 0..SAMPLES_NOMINAL {
+                    // Word 0 (even) = Left channel (WS=0); shift left 1 for Philips I2S alignment
                     let s24 = ((dma_buf[i * 2] << 1) as i32) >> 8;
-                    let scaled = if gain_q15 == 32768 {
-                        s24
-                    } else if gain_q15 == 0 {
-                        0
-                    } else {
-                        ((s24 as i64 * gain_q15 as i64) >> 15).clamp(S24_MIN, S24_MAX) as i32
-                    };
-                    let b = scaled.to_le_bytes();
-                    let off = i * 3;
-                    packet[off] = b[0];
-                    packet[off + 1] = b[1];
-                    packet[off + 2] = b[2];
+                    r.push(s24);
                 }
+            });
+        }
+    };
 
-                if stream.write_transfer(&packet, false).await.is_err() {
+    // Task 2: USB isochronous TX <- ring buffer (adaptive 47/48/49 samples for clock drift)
+    let usb_tx_fut = async {
+        let mut packet = [0u8; MAX_PACKET_LEN];
+        loop {
+            stream.wait_enabled().await;
+            // Clear stale samples and pre-fill to target latency before starting stream
+            ring.lock(|r| r.borrow_mut().clear());
+            let mut primed = false;
+            loop {
+                let gain_q15 = volume_to_q15(control_monitor.volume(Channel::LeftFront));
+                let n_samples = ring.lock(|r| {
+                    let mut r = r.borrow_mut();
+                    let avail = r.len();
+                    if !primed {
+                        if avail >= RING_TARGET {
+                            primed = true;
+                        } else {
+                            for b in &mut packet[..SAMPLES_NOMINAL * 3] {
+                                *b = 0;
+                            }
+                            return SAMPLES_NOMINAL;
+                        }
+                    }
+
+                    // Gentle 1-sample drift compensation against USB 1 kHz SOF clock
+                    let count = if avail > RING_TARGET + 96 {
+                        SAMPLES_NOMINAL + 1
+                    } else if avail < RING_TARGET.saturating_sub(96) {
+                        SAMPLES_NOMINAL - 1
+                    } else {
+                        SAMPLES_NOMINAL
+                    };
+
+                    for i in 0..count {
+                        let s24 = r.pop();
+                        let scaled = if gain_q15 == 32768 {
+                            s24
+                        } else if gain_q15 == 0 {
+                            0
+                        } else {
+                            ((s24 as i64 * gain_q15 as i64) >> 15).clamp(S24_MIN, S24_MAX) as i32
+                        };
+                        let b = scaled.to_le_bytes();
+                        let off = i * 3;
+                        packet[off] = b[0];
+                        packet[off + 1] = b[1];
+                        packet[off + 2] = b[2];
+                    }
+                    count
+                });
+
+                if stream.write_transfer(&packet[..n_samples * 3], false).await.is_err() {
                     break;
                 }
             }
         }
     };
 
-    join(usb.run(), mic_fut).await;
+    join3(usb.run(), dma_fut, usb_tx_fut).await;
 }
