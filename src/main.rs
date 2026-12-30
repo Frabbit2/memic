@@ -241,7 +241,7 @@ async fn main(_spawner: Spawner) {
 
     let mut uac_config = source::Config::new(&RATES, WIDTH, &CHANNELS);
     let controls = FeatureUnitControls::MUTE | FeatureUnitControls::VOLUME;
-    let _ = uac_config.feature_unit.push(controls);
+    // Only expose MUTE/VOLUME on Master (ch 0) so Windows doesn't double-apply gain to ch 0 + ch 1.
     let _ = uac_config.feature_unit.push(controls);
     uac_config.buffers = 2;
 
