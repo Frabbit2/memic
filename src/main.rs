@@ -59,10 +59,10 @@ const SAMPLES_NOMINAL: usize = SAMPLE_RATE_HZ as usize / 1000;
 const SAMPLES_MAX: usize = SAMPLES_NOMINAL + 1;
 const MAX_PACKET_LEN: usize = SAMPLES_MAX * (WIDTH as usize);
 
-const RING_CAP: usize = 2048; // ~42.7 ms
+const RING_CAP: usize = 4096; // ~85.3 ms (prevents overflow during USB host stalls)
 const RING_MASK: usize = RING_CAP - 1;
-const RING_TARGET: usize = 480; // 10 ms target fill
-const DRIFT_BAND: usize = 192;  // +/- 4 ms hysteresis
+const RING_TARGET: usize = 720; // 15 ms target fill (low latency + solid jitter cushion)
+const DRIFT_BAND: usize = 96;   // +/- 2 ms tight hysteresis band
 const FADE_SAMPLES: u32 = 480;  // 10 ms linear fade-in
 
 const S24_MIN: i64 = -(1 << 23);
@@ -265,6 +265,7 @@ async fn main(_spawner: Spawner) {
             RING_R.store(RING_W.load(Ordering::Acquire), Ordering::Release);
             let mut primed = false;
             let mut fade_idx: u32 = 0;
+            let mut last_s24: i32 = 0;
 
             loop {
                 let vol = control_monitor.volume(Channel::LeftFront);
@@ -302,9 +303,12 @@ async fn main(_spawner: Spawner) {
                                 ptr.add(r & RING_MASK).read()
                             };
                             r = r.wrapping_add(1);
+                            last_s24 = s;
                             s
                         } else {
-                            0
+                            // Soft hold + decay on rare underrun instead of hard jump to 0 (no click/pop)
+                            last_s24 -= last_s24 >> 5;
+                            last_s24
                         };
 
                         let mut scaled = if gain_q15 == 32768 {
