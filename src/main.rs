@@ -61,7 +61,7 @@ const MAX_PACKET_LEN: usize = SAMPLES_MAX * (WIDTH as usize);
 
 const RING_CAP: usize = 4096; // ~85.3 ms (prevents overflow during USB host stalls)
 const RING_MASK: usize = RING_CAP - 1;
-const RING_TARGET: usize = 720; // 15 ms target fill (low latency + solid jitter cushion)
+const RING_TARGET: usize = 480; // 10 ms target fill (ultra-low latency)
 const DRIFT_BAND: usize = 96;   // +/- 2 ms tight hysteresis band
 const FADE_SAMPLES: u32 = 480;  // 10 ms linear fade-in
 
